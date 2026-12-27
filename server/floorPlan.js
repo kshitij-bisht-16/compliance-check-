@@ -5,9 +5,11 @@ const path = require('path');
 const { computeCompliance, loadBylawConfig } = require('./rulesEngine');
 const projects = require('./projectStore');
 const planning = require('../public/planning');
+const { layout } = require('../public/interior');
 
 const MAX_IMAGE_BYTES = 10 * 1024 * 1024;
 const r1 = (n) => Math.round(n * 10) / 10;
+const OPENINGS = ['door', 'window', 'opening', 'shutter'];
 const isNum = (v) => typeof v === 'number' && Number.isFinite(v);
 
 // ---- Input: reject what cannot be right, so Claude can correct and resend ----
@@ -35,6 +37,16 @@ function validate(a) {
         const ok = Array.isArray(r.polygon_m) && r.polygon_m.length >= 3 && r.polygon_m.every((p) => Array.isArray(p) && p.length === 2 && p.every(isNum));
         if (!ok) errors.push(name + '.polygon_m must be a list of at least three [x, y] points in metres');
       }
+    });
+  }
+  if (a.openings != null) {
+    if (!Array.isArray(a.openings) || a.openings.length > 1000) errors.push('openings must be a list of up to 1000 entries');
+    else a.openings.forEach((o, i) => {
+      const name = 'openings[' + i + ']';
+      if (!o || !OPENINGS.includes(o.kind)) { errors.push(name + '.kind must be one of ' + OPENINGS.join(', ')); return; }
+      if (!Array.isArray(o.at) || o.at.length !== 2 || !o.at.every(isNum)) errors.push(name + '.at must be an [x, y] point in metres');
+      if (o.level != null && !Number.isInteger(o.level)) errors.push(name + '.level must be a whole number, with 0 for the ground floor');
+      positive(o.width_m, name + '.width_m');
     });
   }
   return errors;
@@ -90,7 +102,12 @@ function review(e, inputs, derived) {
     if (shared > 0.08 * Math.min(areaOf(a.polygon_m), areaOf(b.polygon_m))) out.push(a.label + ' and ' + b.label + ' overlap by about ' + r1(shared) + ' m².');
   }
   const levels = drawn.map((r) => r.level || 0);
+  [...new Set((e.openings || []).map((o) => o.level || 0))].forEach((level) => {
+    const plan = layout(drawn.filter((r) => (r.level || 0) === level).map((r) => ({ cat: 'room', label: r.label, poly: r.polygon_m })), { openings: e.openings.filter((o) => (o.level || 0) === level) });
+    plan.unplaced.forEach((o) => out.push('The ' + o.kind + ' at [' + o.at.join(', ') + '] is not on any wall' + (level ? ' of level ' + level : '') + '.'));
+  });
   if (e.floor_count && levels.length && Math.max(...levels) + 1 > e.floor_count) out.push('Rooms are drawn on more levels than the ' + e.floor_count + ' floors given.');
+  if (inputs.floors == null && inputs.footprint != null) out.push('The number of floors was not given, so FSI counts one floor only. It rises with every floor, so do not report it as passed. Ask the user.');
   if (derived && !derived.valid) out.push('The setbacks leave no room for a building on this plot.');
   else if (derived && !e.total_footprint_sqm_estimate && ['front', 'rear', 'side'].some((k) => inputs[k] == null)) out.push('No footprint was given and some setbacks are missing, so the footprint assumes the building reaches the plot edge on those sides. Coverage and FSI may be overstated.');
   return out;
@@ -115,6 +132,7 @@ function mergeExtraction(base, a) {
       return room;
     });
   }
+  if (a.openings) e.openings = a.openings.map((o) => ({ kind: o.kind, at: o.at, width_m: o.width_m, level: o.level || 0 }));
   return e;
 }
 

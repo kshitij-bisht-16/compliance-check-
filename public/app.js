@@ -502,6 +502,17 @@
     return out.length >= 2 ? out : null;
   }
 
+  // Doors and windows read from the drawing on one floor; empty when none were.
+  function openingsOn(level, move) {
+    var list = (lastExtraction && lastExtraction.openings) || [];
+    return list.filter(function (o) { return (o.level || 0) === level; }).map(function (o) { return { kind: o.kind, at: move ? move(o.at) : o.at, width_m: o.width_m }; });
+  }
+  // What the plan and 3D view had to make up, for the note under them.
+  function madeUp(gate) {
+    return ((lastExtraction && lastExtraction.openings) || []).length ? 'Doors and windows are from the drawing. ' + (gate ? 'The gate is' : 'Furniture is') + ' representative.'
+      : gate ? 'Windows, doors and the gate are representative.' : 'Doors, windows and furniture are representative, not read from the drawing.';
+  }
+
   // Distinct floor levels present in the extraction (sorted).
   function roomLevels() {
     var src = roomPolys() || roomList();
@@ -543,14 +554,14 @@
     if (viewMode === 'both') {
       resolveTag.textContent = '· 2D + 3D';
       resolveHint.textContent = showInterior
-        ? 'Drag the 3D view to orbit it. Doors, windows and furniture are representative, not read from the drawing.'
-        : 'Drag a building edge in the plan to change its setback. Drag the 3D view to orbit it.' + (roomPolys() ? ' Windows, doors and the gate are representative.' : '');
+        ? 'Drag the 3D view to orbit it. ' + madeUp()
+        : 'Drag a building edge in the plan to change its setback. Drag the 3D view to orbit it.' + (roomPolys() ? ' ' + madeUp(true) : '');
     }
   }
 
   // Room-type colour key — shown only in Interior mode, built from the rooms present.
   var legendEl = document.getElementById('room-legend');
-  var LEGEND_NAMES = { bed: 'Bedroom', dining: 'Dining', living: 'Living / Hall', kitchen: 'Kitchen', bath: 'Bath / WC', parking: 'Parking', balcony: 'Balcony / Terrace', stair: 'Stair', puja: 'Puja', store: 'Store / Dress', passage: 'Passage / Entry', room: 'Other' };
+  var LEGEND_NAMES = { bed: 'Bedroom', dining: 'Dining', living: 'Living / Hall', kitchen: 'Kitchen', bath: 'Bath / WC', parking: 'Parking', balcony: 'Balcony / Terrace', stair: 'Stair', puja: 'Puja', store: 'Store / Dress', passage: 'Passage / Entry', shop: 'Shop', yard: 'Open yard', duct: 'Duct', room: 'Other' };
   function renderLegend() {
     if (!legendEl) return;
     // The colours key the 2D plan; the 3D view shows real floor finishes instead.
@@ -752,6 +763,8 @@
 
   function drawResolve() {
     var geom = updateDerived();
+    // Without a width and depth there is no rectangle to show, only the rooms.
+    if (roomPolys() && !(geom && geom.parametric)) { view = null; drawRooms(); return; }
     if (!geom) {
       resolveSvg.innerHTML = '<div class="resolve-empty">Enter the plot width and depth to draw the plan</div>';
       resolveTag.textContent = '';
@@ -866,7 +879,7 @@
 
     // Massing blocks: interior dollhouse (room cells) when interior is on, else
     // extracted polygon blocks, else the single rectangular envelope.
-    var blocks = null, interiorBounds = null;
+    var blocks = null, interiorBounds = null, openings = {};
     var interiorOn = showInterior && (roomPolys() || roomList().length >= 2);
     if (interiorOn) {
       var rp = roomPolys(), defs;
@@ -901,6 +914,7 @@
         });
         levelsArr.forEach(function (lv) {
           var dx = dxOf(lv), zb = zbOf(lv);
+          openings[lv] = openingsOn(lv, function (p) { return [p[0] + dx, p[1]]; });
           blocks.push({ poly: [[bx0 + dx, by0], [bx1 + dx, by0], [bx1 + dx, by1], [bx0 + dx, by1]], z0: zb - 0.14, z1: zb, fill: '#c9c3b7' });
         });
         interiorBounds = { minx: Math.min.apply(0, allXs), maxx: Math.max.apply(0, allXs), miny: Math.min.apply(0, allYs), maxy: Math.max.apply(0, allYs) };
@@ -932,23 +946,25 @@
         var ax = Math.min.apply(0, px), aw = Math.max.apply(0, px) - ax, ay = Math.min.apply(0, py), ad = Math.max.apply(0, py) - ay;
         // Follow the proposal: when setbacks change, the rooms stretch to the new envelope.
         var fit = geom.parametric && bx1 > bx0 && by1 > by0 && aw > 0 && ad > 0;
+        var place = function (p) { return fit ? [bx0 + (p[0] - ax) / aw * (bx1 - bx0), by0 + (p[1] - ay) / ad * (by1 - by0)] : p; };
+        lv3.forEach(function (lv) { openings[lv] = openingsOn(lv, place); });
         blocks = drawn.map(function (r) {
           var i = lv3.indexOf(r.level || 0);
           return { isRoom: true, cat: roomStyle(r.label).cat, label: r.label, level: r.level || 0, z0: i * st, z1: (i + 1) * st,
-            poly: fit ? r.poly.map(function (p) { return [bx0 + (p[0] - ax) / aw * (bx1 - bx0), by0 + (p[1] - ay) / ad * (by1 - by0)]; }) : r.poly };
+            poly: r.poly.map(place) };
         });
         // Floors that were counted but never drawn stay plain.
         if (nAll > lv3.length) blocks.push({ poly: [[bx0, by0], [bx1, by0], [bx1, by1], [bx0, by1]], z0: plinth + lv3.length * st, z1: Hm, floors: nAll - lv3.length });
       }
-      window.DFI3D.build({ shell: shell, blocks: blocks, W: W, D: D, noPlot: unplotted, Hm: Hm, interiorBounds: interiorBounds, interiorOn: interiorOn });
+      window.DFI3D.build({ openings: openings, shell: shell, blocks: blocks, W: W, D: D, noPlot: unplotted, Hm: Hm, interiorBounds: interiorBounds, interiorOn: interiorOn });
       window.DFI3D.setAutoRotate(spin3d);
       var multiLbl = currentFloor === 'all' && stackFloors ? 'All · Stacked' : floorLabel(currentFloor);
       resolveTag.textContent = (interiorOn ? '· interior' : '· 3D') + (interiorOn && roomLevels().length > 1 ? ' · ' + multiLbl : '');
       resolveHint.textContent = interiorOn
         ? (currentFloor === 'all' && stackFloors
             ? 'Drag to orbit, scroll to zoom. The top floor is cut at 1.5 m.'
-            : 'Drag to orbit, scroll to zoom. Walls are cut at 1.5 m. Doors, windows and furniture are representative, not read from the drawing.' + (currentFloor === 'all' && roomLevels().length > 1 ? ' Tap Stacked to raise floors one above another.' : ''))
-        : shell ? 'Drag to orbit, scroll to zoom. Windows, doors and the gate are representative. Turn on Interior to see inside.'
+            : 'Drag to orbit, scroll to zoom. Walls are cut at 1.5 m. ' + madeUp() + (currentFloor === 'all' && roomLevels().length > 1 ? ' Tap Stacked to raise floors one above another.' : ''))
+        : shell ? 'Drag to orbit, scroll to zoom. ' + madeUp(true) + ' Turn on Interior to see inside.'
         : 'Drag to orbit, scroll to zoom. A line marks each floor.';
       resolveHint.textContent += guessedHeight;
       return;
@@ -1093,6 +1109,9 @@
   function roomStyle(label) {
     var l = (label || '').toLowerCase();
     function has() { for (var i = 0; i < arguments.length; i++) if (l.indexOf(arguments[i]) >= 0) return true; return false; }
+    if (has('shop', 'showroom')) return { cat: 'shop', fill: '#ece8f3' };
+    if (has('backyard', 'courtyard', 'front yard', 'side yard', 'garden', 'lawn', 'open to sky')) return { cat: 'yard', fill: '#cfe3c0' };
+    if (/\b(duct|shaft)\b/.test(l)) return { cat: 'duct', fill: '#e3e5e8' };
     // First, so a "Master Bath" or "Bedroom 2 Toilet" is a bathroom.
     if (has('toilet', 'bath', 'w.c', 'wc', 'wash')) return { cat: 'bath', fill: '#d9e7f2' };
     if (has('bed')) return { cat: 'bed', fill: '#e2ece0' };
@@ -1195,7 +1214,7 @@
     var frag = '<rect x="' + (ox + minX * scale - m).toFixed(1) + '" y="' + (oy + minY * scale - m).toFixed(1) + '" width="' + (bw * scale + 2 * m).toFixed(1) + '" height="' + (bd * scale + 2 * m).toFixed(1) + '" rx="2" fill="#f7f6f2"/>';
     if (W) frag += '<rect x="' + X(0) + '" y="' + Y(0) + '" width="' + (W * scale).toFixed(1) + '" height="' + (H * scale).toFixed(1) + '" fill="none" stroke="#8d97a6" stroke-dasharray="5 3"/>';
     var set = rooms.map(function (r) { return { poly: r.poly, cat: roomStyle(r.label).cat, label: r.label }; });
-    var plan = window.DFIInterior.layout(set, { ground: (rooms[0].level || 0) === 0 });
+    var plan = window.DFIInterior.layout(set, { ground: (rooms[0].level || 0) === 0, openings: openingsOn(rooms[0].level || 0) });
     rooms.forEach(function (r) {
       frag += '<polygon points="' + r.poly.map(function (p) { return X(p[0]) + ',' + Y(p[1]); }).join(' ') + '" fill="' + roomStyle(r.label).fill + '" stroke="none"/>';
     });
@@ -1213,6 +1232,7 @@
           cur = o[1];
           var d = o[2];
           if (!d) { g += run(o[0], o[1], '#fff', th) + '<path d="M' + P(o[0], th / 2) + 'L' + P(o[1], th / 2) + 'M' + P(o[0]) + 'L' + P(o[1]) + 'M' + P(o[0], -th / 2) + 'L' + P(o[1], -th / 2) + '" stroke="#24406b" stroke-width=".025"/>'; return; }
+          if (d.shutter) g += '<path d="M' + P(o[0]) + 'L' + P(o[1]) + '" stroke="#24406b" stroke-width=".05" stroke-dasharray=".18 .1"/>';
           if (d.open) return;
           var hinge = d.hingeEnd ? o[1] : o[0], shut = d.hingeEnd ? o[0] : o[1];
           g += '<path d="M' + P(hinge) + 'L' + P(hinge, d.side * d.w) + '" stroke="' + INK + '" stroke-width=".035"/>' +
@@ -1244,7 +1264,7 @@
   // 2D interior — one floor, or every floor side by side ('all').
   function drawRoomPolys(rp) {
     var geom = updateDerived();
-    var W = geom ? geom.W : null, H = geom ? geom.D : null;
+    var W = geom && geom.parametric ? geom.W : null, H = geom && geom.parametric ? geom.D : null;
     var levels = roomLevels();
     var s = '<svg width="' + DW + '" height="' + DH + '" viewBox="0 0 ' + DW + ' ' + DH + '" xmlns="http://www.w3.org/2000/svg">';
     if (currentFloor === 'all' && levels.length > 1 && stackFloors) {
@@ -1268,7 +1288,7 @@
       if (!rooms.length) { resolveSvg.innerHTML = '<div class="resolve-empty">No rooms on this floor.</div>'; resolveTag.textContent = '· interior'; resolveHint.textContent = ''; return; }
       s += floorFragment(rooms, W, H, 18, 8, DW - 36, DH - 16, levels.length > 1 ? floorName(lv) : null);
       resolveTag.textContent = '· interior';
-      resolveHint.textContent = 'Layout from the drawing (' + rooms.length + ' rooms). Doors, windows and furniture are representative, not read from it.' + (levels.length > 1 ? '' : '');
+      resolveHint.textContent = 'Layout from the drawing (' + rooms.length + ' rooms). ' + madeUp();
     }
     s += '</svg>';
     resolveSvg.innerHTML = s;
@@ -1517,6 +1537,23 @@
     if (v.setback_front_m) setTxt.push('front ' + v.setback_front_m);
     if (v.setback_rear_m) setTxt.push('rear ' + v.setback_rear_m);
     if (v.setback_side_m) setTxt.push('side ' + v.setback_side_m);
+    // Without a width and depth the true shape is the drawn one: the ground floor,
+    // with open ground left pale.
+    var drawn = PW && PD ? null : roomPolys();
+    if (drawn) {
+      var low = Math.min.apply(0, drawn.map(function (r) { return r.level; }));
+      drawn = drawn.filter(function (r) { return r.level === low; });
+      var pts = []; drawn.forEach(function (r) { pts = pts.concat(r.poly); });
+      var xs = pts.map(function (p) { return p[0]; }), ys = pts.map(function (p) { return p[1]; });
+      var x0 = Math.min.apply(0, xs), y0 = Math.min.apply(0, ys), dw = Math.max.apply(0, xs) - x0, dh = Math.max.apply(0, ys) - y0;
+      var z = Math.min(plotW / dw, (plotH - 8) / dh), ox = (W - dw * z) / 2, oy = pad - 8;
+      return '<svg width="' + W + '" height="' + H + '" viewBox="0 0 ' + W + ' ' + H + '" xmlns="http://www.w3.org/2000/svg">' +
+        drawn.map(function (r) {
+          var cat = roomStyle(r.label).cat, open = cat === 'yard' || cat === 'parking' || cat === 'balcony';
+          return '<polygon points="' + r.poly.map(function (p) { return (ox + (p[0] - x0) * z).toFixed(1) + ',' + (oy + (p[1] - y0) * z).toFixed(1); }).join(' ') + '" fill="' + (open ? '#fbfbf9' : '#dfe4ec') + '" stroke="#1d1e1b" stroke-width="' + (open ? 0.6 : 0.9) + '" stroke-linejoin="round"/>';
+        }).join('') +
+        (setTxt.length ? txt(W / 2, H - 2, 'Setbacks in m: ' + escapeHtml(setTxt.join(', ')), '#55564f', 11) : '') + '</svg>';
+    }
     return (
       '<svg width="' + W + '" height="' + H + '" viewBox="0 0 ' + W + ' ' + H + '" xmlns="http://www.w3.org/2000/svg">' +
         '<rect x="' + px.toFixed(1) + '" y="' + py.toFixed(1) + '" width="' + plotW.toFixed(1) + '" height="' + plotH.toFixed(1) + '" fill="none" stroke="#b9c6d8" stroke-dasharray="5 3"/>' +
@@ -1758,7 +1795,8 @@
     applyInputs(p.inputs);
     lastComplianceSummary = p.compliance || null;
     // Without a plot there is no setback plan to draw, so start with the rooms.
-    showInterior = !!roomPolys() && !updateDerived();
+    var plotDrawn = updateDerived();
+    showInterior = !!roomPolys() && !(plotDrawn && plotDrawn.parametric);
     interiorBtn.classList.toggle('active', showInterior);
     showEditor(); goToStep(step || 1, { silent: true });
     if (p.extraction) runCompliance(false);

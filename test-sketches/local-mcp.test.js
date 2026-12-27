@@ -141,6 +141,19 @@ test('likely misreadings are pointed out', async () => {
   assert.match(text, /Kitchen extends outside the 10 × 15 m plot/);
 });
 
+test('drawn openings are saved, and one that is off the walls is pointed out', async () => {
+  const r = await claude.call('check_floor_plan', { ...house, name: 'Openings', openings: [{ kind: 'door', at: [2.5, 6], width_m: 0.9 }, { kind: 'window', at: [5, 9] }] });
+  assert.deepEqual(r.recheck, ['The window at [5, 9] is not on any wall.']);
+  const u = await claude.call('check_floor_plan', { project_id: r.project_id, units: 2 });
+  assert.equal(u.recheck.length, 1); // kept on an update that does not mention them
+  assert.match((await claude.call('check_floor_plan', { ...house, openings: [{ kind: 'hatch', at: [1] }] })).error, /openings\[0\]\.kind/);
+});
+
+test('FSI is flagged when the number of floors is unknown', async () => {
+  const { floors, height_m, ...rest } = house;
+  assert.ok((await claude.call('check_floor_plan', { ...rest, name: 'No floors' })).recheck.some((w) => /FSI counts one floor only/.test(w)));
+});
+
 test('bad input is refused with a reason and nothing is saved', async () => {
   const count = () => fs.readdirSync(path.join(dir, 'projects')).length;
   const n = count();

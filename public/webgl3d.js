@@ -188,6 +188,7 @@ function buildMaterials() {
     f_tile: std(Object.assign({ roughness: 0.3, bumpScale: 0.5 }, tiles(0.3, 4, 86, '#b4b2ac', 3))),
     f_stone: std(Object.assign({ roughness: 0.5, bumpScale: 0.4 }, tiles(0.6, 3, 76, '#a19d95', 5))),
     f_paver: std(Object.assign({ roughness: 0.95, bumpScale: 1.2 }, tiles(0.4, 4, 56, '#6d6a65', 7))),
+    f_grass: std({ color: '#5d8048', roughness: 1, bumpMap: plaster, bumpScale: 2 }),
     oak: std({ map: oakGrain, roughness: 0.5 }),
     walnut: std({ map: darkGrain, roughness: 0.48 }),
     linen: std({ color: '#e9e4d9', roughness: 0.95, bumpMap: cloth, bumpScale: 0.5 }),
@@ -210,7 +211,7 @@ function buildMaterials() {
     glass: new THREE.MeshPhysicalMaterial({ color: '#bcd3e6', roughness: 0.05, transparent: true, opacity: 0.3, clearcoat: 1, side: THREE.DoubleSide, depthWrite: false })
   });
 }
-const FLOOR = { kitchen: 'f_tile', bath: 'f_tile', parking: 'f_paver', balcony: 'f_deck', passage: 'f_stone', stair: 'f_stone', puja: 'f_stone', store: 'f_stone' };
+const FLOOR = { shop: 'f_tile', yard: 'f_grass', duct: 'f_stone', kitchen: 'f_tile', bath: 'f_tile', parking: 'f_paver', balcony: 'f_deck', passage: 'f_stone', stair: 'f_stone', puja: 'f_stone', store: 'f_stone' };
 
 // ---------------------------------------------------------------- geometry helpers
 // Texture coordinates in metres, with the grain along a part's longest side.
@@ -294,6 +295,8 @@ function buildWall(w, y0, top, cut) {
   holes.forEach(o => {
     solid(cur, o.a, 0, H); solid(o.a, o.b, 0, o.lo); solid(o.a, o.b, Math.min(o.hi, H), H); cur = o.b;
     if (o.win) windowIn(M, o, th, Math.min(o.hi, H));
+    // A shopfront: the rolled-up shutter in its box above the opening.
+    if (o.door && o.door.shutter && H > o.hi) { box(M, 'steel', o.b - o.a, 0.3, th + 0.12, (o.a + o.b) / 2, o.hi - 0.3, 0, 0.03); box(M, 'dark', o.b - o.a, 0.05, 0.05, (o.a + o.b) / 2, o.hi - 0.35, 0); }
     if (o.door && !o.door.open) doorIn(M, o.door, th, Math.min(o.hi, H));
   });
   solid(cur, w.len + ext, 0, H);
@@ -493,20 +496,24 @@ function build(data) {
     rooms.forEach(r => { (sets[r.level + ':' + r.z0] || (sets[r.level + ':' + r.z0] = [])).push(r); });
     Object.values(sets).forEach(set => {
       const y0 = set[0].z0 + PLINTH, isTop = !data.shell && set[0].z0 >= topZ - 0.01, H = isTop ? Math.min(CUT, set[0].z1 - set[0].z0) : set[0].z1 - set[0].z0 - 0.2;
-      const plan = window.DFIInterior.layout(set, { ground: set[0].level === 0 });
+      const plan = window.DFIInterior.layout(set, { ground: set[0].level === 0, openings: (data.openings || {})[set[0].level] });
+      const top = set[0].z0 >= topZ - 0.01, openAir = r => set[r].cat === 'yard' || (set[r].cat === 'parking' && top && !masses.length);
       set.forEach((r, i) => {
         r.poly.forEach(p => { wide = Math.max(wide, p[0]); });
         prism(grow(r.poly, T_OUT / 2 + 0.03), y0 - PLINTH, y0 - 0.012, 'slab');
         prism(r.poly, y0 - 0.012, y0, FLOOR[r.cat] || 'f_wood');
-        const outdoor = r.cat === 'balcony' || r.cat === 'parking';
+        const outdoor = r.cat === 'balcony' || r.cat === 'parking' || r.cat === 'yard';
         if (data.shell && !outdoor) prism(grow(r.poly, T_OUT / 2 + 0.03), y0 + H, y0 + H + 0.188, 'slab'); // ceiling, or the roof
         if (!data.shell || outdoor) plan.items[i].forEach(it => MODELS[it.type] && MODELS[it.type](frameAt(it.x, it.y, y0 + (it.flat ? 0.001 : 0), it.rot), it.w, it.d, H - 0.01));
       });
       plan.walls.forEach(w => {
         if (data.shell && !w.outer) return; // rooms are hidden behind the facade
-        buildWall(w, y0, y0 + H, isTop);
+        // Open ground has a boundary wall around it, not a storey-high one.
+        const low = data.shell && w.rooms.every(openAir);
+        buildWall(w, y0, y0 + (low ? Math.min(1.8, H) : H), isTop);
+        if (low) return;
         // A low kerb finishes the roof edge.
-        if (data.shell && w.kind === 'wall' && set[0].z0 >= topZ - 0.01 && !masses.length && set[w.rooms[0]].cat !== 'parking') box(frameAt(w.p1[0], w.p1[1], y0 + H + 0.188, -Math.atan2(w.uy, w.ux) * 180 / Math.PI), 'claySlab', w.len + 0.26, 0.14, 0.26, w.len / 2, 0, 0);
+        if (data.shell && w.kind === 'wall' && set[0].z0 >= topZ - 0.01 && !masses.length && !(w.rooms.length === 1 && set[w.rooms[0]].cat === 'parking')) box(frameAt(w.p1[0], w.p1[1], y0 + H + 0.188, -Math.atan2(w.uy, w.ux) * 180 / Math.PI), 'claySlab', w.len + 0.26, 0.14, 0.26, w.len / 2, 0, 0);
       });
     });
   }

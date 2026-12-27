@@ -25,6 +25,8 @@ Read the drawing yourself first, then call this with what you read:
 - Room outlines (polygon_m) use one shared origin: x runs left to right, y runs from the REAR of the plot (0) towards the ROAD (largest y). If the road or entrance is at the bottom of the sheet, that is the same way up as the drawing. If it is at the top, turn the plan round. Coordinates start at the corner of the plot, or of the building if no plot is shown.
 - Neighbouring rooms share the same wall coordinates, with no gaps or overlaps. Include passages, stairs, balconies and parking so the plan has no holes.
 - Every floor uses the same origin, with level 0 for the ground floor.
+- If the drawing shows doors and windows, send them all as openings, so the plan and 3D view match it. Without them the app makes up a plausible set.
+- For several flats on a floor, start each room label with its flat, such as "Flat 2 Kitchen". Label open ground as drawn (backyard, garden), and leave it and open parking out of footprint_sqm.
 
 Afterwards, look at "recheck" in the result: compare those points with the drawing, and send corrections with project_id. Tell the user the outcome, what is missing, and give them the "view" link. The rule figures are illustrative, so say they must be verified before any submission.`,
   inputSchema: {
@@ -60,6 +62,17 @@ Afterwards, look at "recheck" in the result: compare those points with the drawi
             level: { type: 'integer', description: '0 for the ground floor, 1 for the first floor' },
             area_sqm: num('Area as labelled. Leave out to calculate it from the outline.'),
             polygon_m: { type: 'array', description: 'Corners in order, as [x, y] in metres', items: { type: 'array', items: { type: 'number' }, minItems: 2, maxItems: 2 } }
+          }
+        }
+      },
+      openings: {
+        type: 'array', description: 'Doors, windows and shopfronts as drawn. A new list replaces the old one.',
+        items: {
+          type: 'object', required: ['kind', 'at'],
+          properties: {
+            kind: { type: 'string', enum: ['door', 'window', 'opening', 'shutter'], description: 'opening is a gap with no door; shutter is a shopfront' },
+            at: { type: 'array', description: 'Its centre on the wall, as [x, y] in metres', items: { type: 'number' }, minItems: 2, maxItems: 2 },
+            width_m: num('Width'), level: { type: 'integer', description: '0 for the ground floor' }
           }
         }
       },

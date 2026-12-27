@@ -49,3 +49,43 @@ test('the ground floor always has a way in', () => {
   assert.equal(layout(flat).walls.flatMap(w => w.doors).filter(d => d.main).length, 0, 'upper floors have none');
   assert.equal(layout(house(), { ground: true }).walls.flatMap(w => w.doors).filter(d => d.main).length, 0, 'parking door is the entrance');
 });
+const doorsBetween = (walls, a, b) => walls.filter(w => w.rooms.includes(a) && w.rooms.includes(b)).flatMap(w => w.doors);
+test('flats and shops stay separate, and each gets its own way in', () => {
+  const rooms = [
+    R('living', 0, 0, 4, 4, 'Flat 1 Living'), R('kitchen', 0, -3, 4, 0, 'Flat 1 Kitchen'),
+    R('living', 4, 0, 8, 4, 'Flat 2 Living'), R('kitchen', 4, -3, 8, 0, 'Flat 2 Kitchen'),
+    R('shop', 0, 4, 4, 8, 'Shop 1'), R('shop', 4, 4, 8, 8, 'Shop 2'), R('bath', 8, 4, 10, 8, 'Common Toilet'), R('yard', 0, -5, 8, -3, 'Backyard'), R('duct', 8, 0, 9, 1, 'Duct')
+  ];
+  const { walls } = layout(rooms, { ground: true });
+  assert.equal(doorsBetween(walls, 0, 1).length, 1); assert.equal(doorsBetween(walls, 2, 3).length, 1);
+  assert.equal(doorsBetween(walls, 0, 2).length + doorsBetween(walls, 1, 3).length, 0, 'flats are not joined');
+  assert.equal(doorsBetween(walls, 1, 7).length + doorsBetween(walls, 3, 7).length, 1, 'the yard is not a way through');
+  [4, 5].forEach(k => {
+    const own = walls.filter(w => w.rooms.includes(k));
+    assert.equal(own.flatMap(w => w.windows).length, 0); const d = own.flatMap(w => w.doors.map(d => ({ w, d })));
+    assert.equal(d.length, 1); assert.ok(d[0].d.shutter && d[0].w.p1[1] === 8, 'the shop opens to the road');
+  });
+  [0, 2].forEach(k => assert.equal(walls.filter(w => w.rooms.length === 1 && w.rooms[0] === k).flatMap(w => w.doors).filter(d => d.main).length, 1));
+  assert.equal(walls.filter(w => w.rooms.length === 1 && w.rooms[0] === 6).flatMap(w => w.doors).length, 1, 'the common toilet opens outside');
+  assert.equal(walls.filter(w => w.rooms.includes(8)).flatMap(w => w.doors.concat(w.windows)).length, 0);
+});
+test('doors and windows read from the drawing are used as they are', () => {
+  const rooms = [R('living', 0, 0, 5, 4), R('bed', 5, 0, 8, 4), { cat: 'bath', label: 'Toilet', poly: [[8, 0], [11, 4], [8, 4]] }];
+  const openings = [{ kind: 'door', at: [5, 3], width_m: 0.9 }, { kind: 'window', at: [2, 0.1], width_m: 1.5 }, { kind: 'window', at: [9.5, 2], width_m: 0.6 }, { kind: 'opening', at: [8, 2], width_m: 1 }, { kind: 'door', at: [2.5, 2] }];
+  const { walls, unplaced } = layout(rooms, { ground: true, openings });
+  assert.deepEqual(unplaced, [openings[4]], 'the one in the middle of a room is reported');
+  assert.equal(walls.flatMap(w => w.doors).length, 2); assert.equal(walls.flatMap(w => w.windows).length, 2);
+  const d = doorsBetween(walls, 0, 1)[0]; assert.ok(Math.abs(d.y - 3) < 1e-9 && d.w === 0.9 && !d.open);
+  assert.ok(doorsBetween(walls, 1, 2)[0].open);
+  assert.equal(walls.find(w => Math.abs(w.ux * w.uy) > 0.1).windows.length, 1, 'on the slanting wall');
+});
+test('a staircase at an angle gets stairs that fit inside it', () => {
+  const a = 40 * Math.PI / 180, turn = ([x, y]) => [x * Math.cos(a) - y * Math.sin(a), x * Math.sin(a) + y * Math.cos(a)];
+  const poly = [[0, 0], [5, 0], [5, 2.4], [0, 2.4]].map(turn), { items } = layout([{ cat: 'stair', label: 'Staircase', poly }]);
+  assert.equal(items[0].length, 1); const it = items[0][0], q = it.rot * Math.PI / 180;
+  [[-1, -1], [1, -1], [1, 1], [-1, 1]].forEach(([i, j]) => {
+    const u = i * it.w / 2, v = j * it.d / 2, x = it.x + u * Math.cos(q) + v * Math.sin(q), y = it.y - u * Math.sin(q) + v * Math.cos(q);
+    const lx = x * Math.cos(a) + y * Math.sin(a), ly = -x * Math.sin(a) + y * Math.cos(a);
+    assert.ok(lx > 0 && lx < 5 && ly > 0 && ly < 2.4, 'corner ' + lx.toFixed(2) + ', ' + ly.toFixed(2));
+  });
+});
