@@ -115,7 +115,7 @@ async function verifyGoogleIdToken(idToken, clientId) {
   const ok = crypto.verify('RSA-SHA256', Buffer.from(parts[0] + '.' + parts[1]), pub, Buffer.from(parts[2], 'base64url'));
   if (!ok) throw new Error('Invalid Google token signature.');
   const p = JSON.parse(Buffer.from(parts[1], 'base64url').toString());
-  if (clientId && p.aud !== clientId) throw new Error('Google token audience mismatch.');
+  if (!clientId || p.aud !== clientId) throw new Error('Google token audience mismatch.');
   if (['accounts.google.com', 'https://accounts.google.com'].indexOf(p.iss) < 0) throw new Error('Bad Google token issuer.');
   if (!p.exp || p.exp * 1000 < Date.now()) throw new Error('Google token expired.');
   if (p.email && p.email_verified === false) throw new Error('Google email not verified.');

@@ -3,8 +3,8 @@
 // JSON-RPC 2.0 over stdin/stdout) and keeps a registry in mcp/servers.json.
 //
 // SECURITY: adding a stdio server spawns a local command. This is intentional
-// (that's how MCP clients work) but only safe because the app is local and
-// behind login. Do not expose this to untrusted users.
+// (that's how MCP clients work) but only safe on your own computer, so the
+// routes that use this module are restricted by localOnly.js.
 const { spawn } = require('child_process');
 const fs = require('fs');
 const path = require('path');

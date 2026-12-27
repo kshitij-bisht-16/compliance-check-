@@ -33,7 +33,7 @@
         <summary><span id="user-name"></span><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></summary>
         <div class="menu-list">
           <button type="button" id="theme-toggle">Light theme</button>
-          <button type="button" id="mcp-btn">Integrations</button>
+          <button type="button" id="mcp-btn" hidden>Integrations</button>
           <button type="button" id="signout-btn">Sign out</button>
           <span class="menu-note">Feasibility prototype</span>
         </div>
@@ -270,6 +270,7 @@
       <h1 id="auth-title">Sign in</h1>
       <p class="auth-sub" id="auth-sub">Check floor plans against UDCPR and keep each project</p>
 
+      <div id="google-signin" hidden>
       <button type="button" class="google-btn" id="google-btn">
         <svg viewBox="0 0 18 18" width="18" height="18" aria-hidden="true">
           <path fill="#4285F4" d="M17.64 9.2c0-.64-.06-1.25-.16-1.84H9v3.48h4.84a4.14 4.14 0 0 1-1.8 2.72v2.26h2.92c1.71-1.57 2.68-3.89 2.68-6.62z"/>
@@ -280,6 +281,7 @@
         <span id="google-btn-label">Continue with Google</span>
       </button>
       <div class="auth-divider"><span>or</span></div>
+      </div>
 
       <form id="auth-form" novalidate>
         <label class="auth-field" id="name-field" hidden>Name

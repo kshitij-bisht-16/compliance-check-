@@ -11,6 +11,7 @@ const projects = require('./projectStore');
 const auth = require('./authStore');
 const mcpClient = require('./mcpClient');
 const mcpTools = require('./mcpTools');
+const { localFeatures, requireLocal } = require('./localOnly');
 
 const app = express();
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 10 * 1024 * 1024 } });
@@ -61,23 +62,28 @@ app.post('/api/auth/login', async (req, res) => {
 });
 app.post('/api/auth/logout', (req, res) => { clearSession(res); res.json({ ok: true }); });
 
-// Tells the frontend whether real Google Sign-In is configured. When no
-// GOOGLE_CLIENT_ID is set, the UI offers a clearly-labelled demo instead.
+// Tells the frontend which optional features to show. Demo Google sign-in and
+// the MCP client are local-only (see localOnly.js).
 app.get('/api/auth/config', (req, res) => {
-  res.json({ googleClientId: process.env.GOOGLE_CLIENT_ID || null, googleDemo: !process.env.GOOGLE_CLIENT_ID });
+  const local = localFeatures(req);
+  const googleClientId = process.env.GOOGLE_CLIENT_ID || null;
+  res.json({ googleClientId, googleDemo: local && !googleClientId, mcpClient: local });
 });
 
 // Google sign-in. Real path: verify the ID token from Google Identity Services.
-// Demo path (only when GOOGLE_CLIENT_ID is unset): trust a supplied email so the
-// journey is usable without Google credentials.
+// It needs GOOGLE_CLIENT_ID, otherwise a token issued to any other app would pass.
+// Demo path (local only, and only when GOOGLE_CLIENT_ID is unset): trust a
+// supplied email so the journey is usable without Google credentials.
 app.post('/api/auth/google', async (req, res) => {
   try {
     const { credential, demoEmail, demoName } = req.body || {};
+    const clientId = process.env.GOOGLE_CLIENT_ID;
+    if (!clientId && !localFeatures(req)) return res.status(403).json({ error: 'Google sign-in is not available on this site.' });
     let profile;
-    if (credential) {
-      profile = await auth.verifyGoogleIdToken(credential, process.env.GOOGLE_CLIENT_ID);
+    if (credential && clientId) {
+      profile = await auth.verifyGoogleIdToken(credential, clientId);
       profile = { email: profile.email, name: profile.name, sub: profile.sub, provider: 'google' };
-    } else if (demoEmail && !process.env.GOOGLE_CLIENT_ID) {
+    } else if (demoEmail && !clientId) {
       profile = { email: demoEmail, name: demoName || '', sub: null, provider: 'google-demo' };
     } else {
       return res.status(400).json({ error: 'Missing Google credential.' });
@@ -205,6 +211,9 @@ app.delete('/api/projects/:id', requireAuth, async (req, res) => {
 });
 
 // ---- MCP client: connect the app OUT to external MCP servers ----
+// Local only: adding or calling a server starts a command on this machine.
+app.use('/api/mcp', requireLocal);
+
 app.get('/api/mcp/servers', requireAuth, (req, res) => {
   try { res.json({ servers: mcpClient.listServers(req.user.id) }); }
   catch (err) { res.status(500).json({ error: err.message }); }

@@ -69,6 +69,10 @@ The server boots and serves the frontend without a key; only the automated
 extraction route needs `ANTHROPIC_API_KEY`. Model defaults to `claude-sonnet-5`
 (override with `ANTHROPIC_MODEL`).
 
+Two features only work on your own computer: the demo Google sign-in, which
+accepts any email, and **Integrations**, which starts commands on the machine.
+Set `LOCAL_FEATURES=on` in `.env` to use them. Never set it on a hosted server.
+
 ## Testing extraction without API credits (manual Claude.ai bridge)
 
 You don't need a paid API key to test whether extraction works. On the page,

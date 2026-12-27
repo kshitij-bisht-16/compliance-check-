@@ -1919,7 +1919,7 @@
     });
   });
 
-  // ---- Sign in with Google (real GIS when configured, demo otherwise) ----
+  // ---- Sign in with Google (real GIS when configured, demo when running locally) ----
   var googleBtn = document.getElementById('google-btn');
   var googleLabel = document.getElementById('google-btn-label');
 
@@ -1944,8 +1944,11 @@
       s.onload = resolve; s.onerror = reject; document.head.appendChild(s);
     });
   }
-  function setupGoogle() {
+  // Google sign-in and Integrations start hidden; show what this server offers.
+  function setupOptionalFeatures() {
     fetch('/api/auth/config').then(function (r) { return r.json(); }).then(function (cfg) {
+      mcpBtn.hidden = !cfg.mcpClient;
+      document.getElementById('google-signin').hidden = !(cfg.googleClientId || cfg.googleDemo);
       if (cfg.googleClientId) {
         // Real Google Identity Services — render Google's own button.
         loadScript('https://accounts.google.com/gsi/client').then(function () {
@@ -1956,8 +1959,8 @@
             window.google.accounts.id.renderButton(slot, { theme: 'outline', size: 'large', text: 'continue_with', width: 336 });
           } catch (e) { googleLabel.textContent = 'Google sign-in unavailable'; googleBtn.disabled = true; }
         }).catch(function () { googleLabel.textContent = 'Google unavailable (offline)'; googleBtn.disabled = true; });
-      } else {
-        // Demo mode — no real Google credentials configured.
+      } else if (cfg.googleDemo) {
+        // Demo mode — running locally with no Google credentials.
         googleLabel.textContent = 'Continue with Google (demo)';
         googleBtn.addEventListener('click', function () {
           authError.hidden = true;
@@ -2064,7 +2067,7 @@
 
   // Gate the app behind the login journey.
   setAuthMode('login');
-  setupGoogle();
+  setupOptionalFeatures();
   checkAuth();
 
   function escapeHtml(s) {
