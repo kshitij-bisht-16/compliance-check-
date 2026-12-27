@@ -20,10 +20,13 @@ Commands:
   --version  Show the version
 
 Projects are saved in ~/.dfi-compliance. Set DFI_DATA_DIR to use another folder,
-or DFI_PORT to change the viewer's port (4820).
+or DFI_PORT to change the viewer's port (4820). To save to an account instead,
+set DFI_KEY and DFI_URL, which the site gives you under Connect to Claude.
 `;
 
-if (arg === 'view') {
+if (arg === 'view' && process.env.DFI_KEY) {
+  console.log('Your projects are at ' + require('../server/projectStore').accountUrl());
+} else if (arg === 'view') {
   const local = require('../server/localApp');
   local.viewerUrl().then(
     (url) => console.log('Your projects are at ' + url + (local.isServing() ? '\nPress Ctrl+C to stop.' : ' (already running)')),

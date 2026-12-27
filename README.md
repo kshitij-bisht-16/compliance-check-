@@ -89,6 +89,20 @@ same project.
   accepts connections from the same computer, and links work while Claude is open.
 - `node bin/dfi-compliance.js view` shows saved projects without Claude.
 
+### Saving to an account on the hosted site
+
+Signed-in users can open **Connect to Claude** in the account menu, create a
+personal key and copy a finished config for the Claude desktop app or Claude
+Code. It runs the same local server with two settings:
+
+- `DFI_KEY`: the personal key. It is shown once, only its hash is stored, and it
+  can be removed at any time. It gives access to that user's projects and nothing
+  else.
+- `DFI_URL`: the site the key came from. It must use https, except on localhost.
+
+The config uses `npx -y dfi-compliance`, so **the package has to be on npm before
+the live site offers this**. `package.json` is marked `private` until then.
+
 ## Running the hosted version locally
 
 ```bash

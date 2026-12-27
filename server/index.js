@@ -11,11 +11,12 @@ const auth = require('./authStore');
 const mcpClient = require('./mcpClient');
 const mcpTools = require('./mcpTools');
 const { localFeatures, requireLocal } = require('./localOnly');
+const connectCommand = require('./connect');
 
 const app = express();
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 10 * 1024 * 1024 } });
 
-app.use(express.json({ limit: '12mb' })); // room for saved drawings (data URLs)
+app.use(express.json({ limit: '15mb' })); // room for saved drawings (data URLs)
 
 // ---- Auth: cookie parsing + session helpers ----
 function parseCookies(req) {
@@ -39,6 +40,18 @@ async function requireAuth(req, res, next) {
   try {
     const user = await currentUser(req);
     if (!user) return res.status(401).json({ error: 'Sign in required.' });
+    req.user = user; next();
+  } catch (err) { res.status(500).json({ error: err.message }); }
+}
+
+// Projects also accept a personal key, sent by the MCP server on the user's
+// computer. Nothing else does: a key cannot create keys or run paid extractions.
+async function requireAuthOrKey(req, res, next) {
+  const m = /^Bearer (dfi_.+)$/.exec(req.headers.authorization || '');
+  if (!m) return requireAuth(req, res, next);
+  try {
+    const user = await auth.userByKey(m[1]);
+    if (!user) return res.status(401).json({ error: 'This key is not valid. It may have been removed.' });
     req.user = user; next();
   } catch (err) { res.status(500).json({ error: err.message }); }
 }
@@ -141,7 +154,19 @@ app.post('/api/extract', requireAuth, upload.single('image'), async (req, res) =
   }
 });
 
-mountCoreRoutes(app, requireAuth);
+mountCoreRoutes(app, requireAuthOrKey);
+
+// ---- Connect to Claude: personal keys and the command for the config ----
+app.get('/api/connect', (req, res) => res.json(connectCommand(localFeatures(req))));
+app.get('/api/keys', requireAuth, (req, res) => res.json({ keys: auth.publicKeys(req.user) }));
+app.post('/api/keys', requireAuth, async (req, res) => {
+  try { res.setHeader('Cache-Control', 'no-store'); res.status(201).json(await auth.createKey(req.user.id)); }
+  catch (err) { res.status(400).json({ error: err.message }); }
+});
+app.delete('/api/keys/:id', requireAuth, async (req, res) => {
+  try { res.json({ keys: await auth.removeKey(req.user.id, req.params.id) }); }
+  catch (err) { res.status(400).json({ error: err.message }); }
+});
 
 // ---- MCP client: connect the app OUT to external MCP servers ----
 // Local only: adding or calling a server starts a command on this machine.

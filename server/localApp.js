@@ -6,6 +6,7 @@ const path = require('path');
 const express = require('express');
 const projects = require('./projectStore');
 const mountCoreRoutes = require('./coreRoutes');
+const connectCommand = require('./connect');
 
 const PUBLIC = path.join(__dirname, '..', 'public');
 const DEFAULT_PORT = 4820;
@@ -31,6 +32,7 @@ function createLocalApp() {
   app.get('/api/local', (req, res) => res.json({ app: APP_ID, dataDir: projects.dataDir() }));
   app.get('/api/auth/config', (req, res) => res.json({ googleClientId: null, googleDemo: false, mcpClient: false }));
   app.get('/api/auth/me', (req, res) => res.json({ user: { id: 'local', name: 'This computer' } }));
+  app.get('/api/connect', (req, res) => res.json(connectCommand(true)));
   // No owner: every project in the folder belongs to whoever uses this computer.
   mountCoreRoutes(app, (req, res, next) => { req.user = { id: null }; next(); });
   app.use('/api', (req, res) => res.status(404).json({ error: 'Not available in the local version.' }));

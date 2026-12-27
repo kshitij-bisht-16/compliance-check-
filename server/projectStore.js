@@ -14,6 +14,30 @@ const TABLE = 'projects';
 // database, whatever happens to be set in the environment.
 function useLocalFiles(dir) { DIR = dir; localOnly = true; }
 function dataDir() { return DIR; }
+
+// With a personal key, projects live in the user's account on the hosted site.
+let account = null; // { url, key }
+function useAccount(url, key) { account = { url, key }; }
+function accountUrl() { return account && account.url; }
+async function remote(method, route, body) {
+  let res, text;
+  try {
+    res = await fetch(account.url + '/api/projects' + route, {
+      method, redirect: 'error', signal: AbortSignal.timeout(100000), // a sleeping site takes about a minute to wake
+      headers: { authorization: 'Bearer ' + account.key, 'content-type': 'application/json' },
+      body: body ? JSON.stringify(body) : undefined
+    });
+    text = await res.text();
+  } catch (e) { throw new Error('Could not reach ' + account.url + '. If the site was asleep, try again in a minute.'); }
+  let data = null;
+  try { data = JSON.parse(text); } catch (e) { /* an error page, handled below */ }
+  if (res.status === 401) throw new Error('The DFI key was not accepted. Create a new one at ' + account.url + ' under Connect to Claude, then update DFI_KEY in the Claude config.');
+  if (res.status === 404 && data) return null;
+  if (!res.ok || !data) throw new Error((data && data.error) || account.url + ' did not answer properly (' + res.status + '). Try again in a minute.');
+  return data;
+}
+const routeFor = (id) => { if (!/^proj_[a-z0-9]+$/i.test(id)) throw new Error('Invalid project id'); return '/' + id; };
+
 function useDb() { return !localOnly && sb.configured(); }
 
 function ensureDir() { if (!fs.existsSync(DIR)) fs.mkdirSync(DIR, { recursive: true }); }
@@ -47,6 +71,7 @@ function readAllFiles() {
 }
 
 async function list(ownerId) {
+  if (account) return (await remote('GET', '')).projects;
   if (useDb()) {
     // visible = owned OR legacy (owner_id null)
     const filter = ownerId ? 'or=(owner_id.' + sb.eq(ownerId) + ',owner_id.is.null)&' : '';
@@ -58,6 +83,7 @@ async function list(ownerId) {
 }
 
 async function get(id, ownerId) {
+  if (account) return remote('GET', routeFor(id));
   if (useDb()) {
     const rows = await sb.select(TABLE, 'id=' + sb.eq(id) + '&select=data');
     if (!rows || !rows.length) return null;
@@ -72,6 +98,7 @@ async function get(id, ownerId) {
 }
 
 async function create(data, ownerId) {
+  if (account) return remote('POST', '', data);
   const now = new Date().toISOString();
   const project = Object.assign({}, data, { id: idFor(), ownerId: ownerId || null, createdAt: now, updatedAt: now });
   if (useDb()) {
@@ -84,6 +111,7 @@ async function create(data, ownerId) {
 }
 
 async function update(id, data, ownerId) {
+  if (account) return remote('PUT', routeFor(id), data);
   const existing = await get(id, ownerId);
   if (!existing) return null;
   const project = Object.assign({}, existing, data, {
@@ -101,6 +129,7 @@ async function update(id, data, ownerId) {
 }
 
 async function remove(id, ownerId) {
+  if (account) return !!(await remote('DELETE', routeFor(id)));
   const existing = await get(id, ownerId);
   if (!existing) return false;
   if (useDb()) await sb.remove(TABLE, 'id=' + sb.eq(id));
@@ -108,4 +137,4 @@ async function remove(id, ownerId) {
   return true;
 }
 
-module.exports = { useLocalFiles, dataDir, list, get, create, update, remove, summarize };
+module.exports = { useLocalFiles, dataDir, useAccount, accountUrl, list, get, create, update, remove, summarize };

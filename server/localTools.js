@@ -7,7 +7,8 @@ const projects = require('./projectStore');
 
 const num = (description) => ({ type: 'number', description });
 
-const linkFor = async (id) => (await viewerUrl()) + '/?project=' + id;
+// Projects in an account open on the site; the rest in the viewer on this computer.
+const linkFor = async (id) => (projects.accountUrl() || await viewerUrl()) + '/?project=' + id;
 // A project is worth keeping even if the page to show it cannot start.
 async function withLink(result, id) {
   try { return { ...result, view: await linkFor(id) }; }
@@ -16,7 +17,7 @@ async function withLink(result, id) {
 
 const checkFloorPlanTool = {
   name: 'check_floor_plan',
-  description: `Check an architectural floor plan or site plan against UDCPR-style bylaws (setbacks, FSI, coverage, height, parking, room sizes), save it as a project on this computer, and get a link to its 2D plan, 3D view and draft sheet.
+  description: `Check an architectural floor plan or site plan against UDCPR-style bylaws (setbacks, FSI, coverage, height, parking, room sizes), save it as a project, and get a link to its 2D plan, 3D view and draft sheet.
 
 Read the drawing yourself first, then call this with what you read:
 - Use metres. Convert feet and inches (1 ft = 0.3048 m).
@@ -85,7 +86,7 @@ Afterwards, look at "recheck" in the result: compare those points with the drawi
 
 const openProjectTool = {
   name: 'open_project',
-  description: 'Get a link to a saved project in the local viewer: 2D plan, 3D view, compliance checks and draft sheet. The link works while Claude is running.',
+  description: 'Get a link to a saved project: 2D plan, 3D view, compliance checks and draft sheet. Links to localhost work while Claude is running.',
   inputSchema: { type: 'object', properties: { id: { type: 'string', description: 'Project id from list_projects' } }, required: ['id'] },
   run: async (a) => {
     const p = await projects.get((a && a.id) || '');
@@ -96,5 +97,5 @@ const openProjectTool = {
 
 module.exports = {
   tools: [checkFloorPlanTool, openProjectTool, ...shared],
-  instructions: 'Checks architectural floor plans against UDCPR-style bylaws on this computer. When the user shares a floor plan or site plan and wants it checked or viewed in 3D, read the drawing and call check_floor_plan. Use check_compliance only for figures without a drawing.'
+  instructions: 'Checks architectural floor plans against UDCPR-style bylaws. When the user shares a floor plan or site plan and wants it checked or viewed in 3D, read the drawing and call check_floor_plan. Use check_compliance only for figures without a drawing.'
 };

@@ -1894,7 +1894,7 @@
   document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && userChip.open) { userChip.open = false; userChip.querySelector('summary').focus(); } });
 
   function showAuth() { window.__guestMode = false; authView.hidden = false; userChip.hidden = true; }
-  function setUser(u) { userNameEl.textContent = u.name || u.email; userChip.hidden = false; }
+  function setUser(u) { userNameEl.textContent = u.name || u.email; userChip.hidden = false; document.getElementById('connect-btn').hidden = !!window.__guestMode; }
 
   // ---- One-click demo: explore the tool without an account (client-side only,
   // never persists and never calls the paid extraction API). ----
@@ -1930,13 +1930,17 @@
   }
   authToggle.addEventListener('click', function () { setAuthMode(authMode === 'login' ? 'register' : 'login'); });
 
+  // Links from Claude name a project; its reading is ready, so go to the checks.
+  // Someone who has to sign in first still ends up there.
+  function openLinked() {
+    var linked = new URLSearchParams(location.search).get('project');
+    if (linked) { history.replaceState(null, '', location.pathname); openProject(linked, 2); }
+  }
+
   function checkAuth() {
     fetch('/api/auth/me').then(function (r) { return r.ok ? r.json() : null; }).then(function (d) {
       if (d && d.user) {
-        setUser(d.user); authView.hidden = true; showProjects();
-        // Links from Claude name a project; its reading is ready, so go to the checks.
-        var linked = new URLSearchParams(location.search).get('project');
-        if (linked) { history.replaceState(null, '', location.pathname); openProject(linked, 2); }
+        setUser(d.user); authView.hidden = true; showProjects(); openLinked();
       }
       else showAuth();
     }).catch(showAuth);
@@ -1960,7 +1964,7 @@
         if (!res.ok) { authError.textContent = res.d.error || 'Something went wrong.'; authError.hidden = false; return; }
         setUser(res.d.user); authView.hidden = true; authForm.reset(); setAuthMode('login');
         toast('Signed in as ' + (res.d.user.name || res.d.user.email), 'ok');
-        showProjects();
+        showProjects(); openLinked();
       })
       .catch(function () { authSubmit.disabled = false; authSubmit.textContent = submitLabel(); authError.textContent = 'Network error — is the server running?'; authError.hidden = false; });
   });
@@ -1979,7 +1983,7 @@
   function finishAuth(user, greet) {
     setUser(user); authView.hidden = true; authForm.reset(); setAuthMode('login');
     if (greet) toast(greet, 'ok');
-    showProjects();
+    showProjects(); openLinked();
   }
   function postGoogle(payload) {
     authError.hidden = true;
@@ -2026,6 +2030,81 @@
       }
     }).catch(function () {});
   }
+
+  // ================= Connect to Claude (keys and config for the user's computer) =================
+  var connectModal = document.getElementById('connect-modal');
+  var connectSetup = document.getElementById('connect-setup');
+  var connectSnippet = document.getElementById('connect-snippet');
+  var connectCopy = document.getElementById('connect-copy');
+  var connectCopyEntry = document.getElementById('connect-copy-entry');
+  var keyList = document.getElementById('key-list');
+  var keyError = document.getElementById('key-error');
+  var keyCreate = document.getElementById('key-create');
+  var connectWith = null, newKey = null, connectApp = 'desktop';
+
+  function connectEntry() {
+    var e = { command: connectWith.command, args: connectWith.args };
+    if (newKey) e.env = { DFI_KEY: newKey, DFI_URL: location.origin };
+    return e;
+  }
+  function shellQuote(s) { return /^[\w@%+=:,.\/-]+$/.test(s) ? s : "'" + s.replace(/'/g, "'\\''") + "'"; }
+  function connectText(entryOnly) {
+    var e = connectEntry();
+    if (connectApp === 'code') {
+      var env = e.env ? Object.keys(e.env).map(function (k) { return ' -e ' + k + '=' + shellQuote(e.env[k]); }).join('') : '';
+      return 'claude mcp add --scope user dfi-compliance' + env + ' -- ' + [e.command].concat(e.args).map(shellQuote).join(' ');
+    }
+    if (entryOnly) return '"dfi-compliance": ' + JSON.stringify(e, null, 2);
+    return JSON.stringify({ mcpServers: { 'dfi-compliance': e } }, null, 2);
+  }
+  function renderConnect() {
+    connectSetup.hidden = !connectWith || !(isLocal || newKey);
+    if (connectSetup.hidden) { connectSnippet.textContent = ''; return; }
+    var desktop = connectApp === 'desktop';
+    document.getElementById('connect-desktop').hidden = !desktop;
+    document.getElementById('connect-code-note').hidden = desktop;
+    connectCopyEntry.hidden = !desktop;
+    connectCopy.textContent = desktop ? 'Copy config' : 'Copy command';
+    connectSnippet.textContent = connectText();
+    Array.prototype.forEach.call(document.querySelectorAll('#connect-app button'), function (b) { var on = b.getAttribute('data-app') === connectApp; b.classList.toggle('active', on); b.setAttribute('aria-pressed', String(on)); });
+  }
+  function renderKeys(keys) {
+    keyList.innerHTML = keys.map(function (k) {
+      return '<li><span>Key ending <code>' + escapeHtml(k.hint) + '</code>, created ' + new Date(k.createdAt).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) + '</span><button type="button" class="mcp-del" data-key="' + escapeHtml(k.id) + '">Remove</button></li>';
+    }).join('');
+    keyCreate.textContent = keys.length ? 'Create another key' : 'Create key';
+  }
+  function keyProblem(e) { keyError.textContent = e.message; keyError.hidden = false; }
+  function openConnect() {
+    connectModal.hidden = false; keyError.hidden = true; renderConnect();
+    document.getElementById('connect-close').focus();
+    api('GET', '/api/connect').then(function (c) { connectWith = c; renderConnect(); }).catch(keyProblem);
+    if (!isLocal) api('GET', '/api/keys').then(function (d) { renderKeys(d.keys); }).catch(keyProblem);
+  }
+  // Closing forgets the key, as the note beside it says.
+  function closeConnect() { connectModal.hidden = true; newKey = null; renderConnect(); }
+  document.getElementById('connect-btn').addEventListener('click', openConnect);
+  document.getElementById('connect-close').addEventListener('click', closeConnect);
+  document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && !connectModal.hidden) closeConnect(); });
+  document.getElementById('connect-app').addEventListener('click', function (e) { var b = e.target.closest('button'); if (b) { connectApp = b.getAttribute('data-app'); renderConnect(); } });
+  keyCreate.addEventListener('click', function () {
+    keyCreate.disabled = true; keyError.hidden = true;
+    api('POST', '/api/keys').then(function (d) { newKey = d.key; renderKeys(d.keys); renderConnect(); connectSetup.scrollIntoView({ block: 'nearest' }); })
+      .catch(keyProblem).then(function () { keyCreate.disabled = false; });
+  });
+  keyList.addEventListener('click', function (e) {
+    var b = e.target.closest('[data-key]');
+    if (!b || !window.confirm('Remove this key? Any Claude set up with it can no longer reach your projects.')) return;
+    api('DELETE', '/api/keys/' + b.getAttribute('data-key')).then(function (d) {
+      if (newKey && !d.keys.some(function (k) { return newKey.slice(-4) === k.hint; })) newKey = null;
+      renderKeys(d.keys); renderConnect(); toast('Key removed', 'ok');
+    }).catch(keyProblem);
+  });
+  function copyConnect(entryOnly) {
+    navigator.clipboard.writeText(connectText(entryOnly)).then(function () { toast('Copied', 'ok'); }, function () { toast('Could not copy. Select the text and copy it instead.', 'err'); });
+  }
+  connectCopy.addEventListener('click', function () { copyConnect(false); });
+  connectCopyEntry.addEventListener('click', function () { copyConnect(true); });
 
   // ================= MCP integrations (app as MCP client) =================
   var mcpBtn = document.getElementById('mcp-btn');

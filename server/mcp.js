@@ -1,13 +1,25 @@
 #!/usr/bin/env node
 // Local MCP server (stdio transport). Claude starts it on the user's computer;
-// projects are saved as files in the user's own folder.
+// projects are saved as files in the user's own folder, or in their account on
+// the hosted site when DFI_KEY and DFI_URL are set.
 // Tools live in localTools.js. JSON-RPC 2.0, newline-delimited.
 // IMPORTANT: only JSON-RPC may go to stdout — logging must use stderr.
 const os = require('os');
 const path = require('path');
 const projects = require('./projectStore');
 
-projects.useLocalFiles(path.join(process.env.DFI_DATA_DIR || path.join(os.homedir(), '.dfi-compliance'), 'projects'));
+function accountSite(value) {
+  let url = null;
+  try { url = new URL(value); } catch (e) { /* reported below */ }
+  // The key must not travel unencrypted, except to a copy on this computer.
+  const safe = url && (url.protocol === 'https:' || (url.protocol === 'http:' && ['localhost', '127.0.0.1'].includes(url.hostname)));
+  if (safe) return url.origin;
+  process.stderr.write('DFI_KEY is set, so DFI_URL must be the https address of the site it came from.\n');
+  process.exit(1);
+}
+
+if (process.env.DFI_KEY) projects.useAccount(accountSite(process.env.DFI_URL), process.env.DFI_KEY.trim());
+else projects.useLocalFiles(path.join(process.env.DFI_DATA_DIR || path.join(os.homedir(), '.dfi-compliance'), 'projects'));
 
 function run() {
   const { dispatch } = require('./mcpTools');

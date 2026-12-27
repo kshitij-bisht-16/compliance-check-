@@ -51,7 +51,7 @@ async function signUp(call, email) {
 
 before(async () => {
   dir = fs.mkdtempSync(path.join(os.tmpdir(), 'dfi-local-only-'));
-  for (const d of ['server', 'config', 'public']) fs.cpSync(path.join(ROOT, d), path.join(dir, d), { recursive: true });
+  for (const d of ['server', 'config', 'public', 'package.json']) fs.cpSync(path.join(ROOT, d), path.join(dir, d), { recursive: true });
   fs.symlinkSync(path.join(ROOT, 'node_modules'), path.join(dir, 'node_modules'));
   hosted = await start({});
   local = await start({ LOCAL_FEATURES: 'on' });

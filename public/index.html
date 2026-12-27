@@ -33,6 +33,7 @@
         <summary><span id="user-name"></span><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></summary>
         <div class="menu-list">
           <button type="button" id="theme-toggle">Light theme</button>
+          <button type="button" id="connect-btn">Connect to Claude</button>
           <button type="button" id="mcp-btn" hidden>Integrations</button>
           <button type="button" id="signout-btn" data-when="hosted">Sign out</button>
           <span class="menu-note">Feasibility prototype</span>
@@ -308,6 +309,49 @@
     </div>
     <div class="auth-note">Feasibility prototype. Passwords are stored hashed.</div>
   </div>
+  <div class="modal-backdrop" id="connect-modal" hidden>
+    <div class="modal mcp-modal" role="dialog" aria-modal="true" aria-labelledby="connect-title">
+      <div class="mcp-head">
+        <h3 id="connect-title">Connect to Claude</h3>
+        <button type="button" class="mcp-x" id="connect-close" aria-label="Close"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
+      </div>
+      <p class="mcp-sub" data-when="hosted">Share a floor plan with Claude and the check is saved to your account here. Claude reads the drawing with your own Claude plan, so there is no API key to buy.</p>
+      <p class="mcp-sub" data-when="local">Share a floor plan with Claude and the check is saved on this computer. This copy needs no key.</p>
+
+      <section class="connect-step" data-when="hosted">
+        <div class="connect-row">
+          <div><h4>1. Create your key</h4><p>It lets Claude save projects to your account. Treat it like a password.</p></div>
+          <button type="button" class="btn" id="key-create">Create key</button>
+        </div>
+        <p class="auth-error" id="key-error" role="alert" hidden></p>
+        <ul class="key-list" id="key-list"></ul>
+      </section>
+
+      <section class="connect-step" id="connect-setup" hidden>
+        <div class="connect-row">
+          <h4><span data-when="hosted">2. </span>Add it to Claude</h4>
+          <div class="tb-group view-toggle" id="connect-app" role="group" aria-label="Which Claude">
+            <button type="button" data-app="desktop" class="active" aria-pressed="true">Desktop app</button>
+            <button type="button" data-app="code" aria-pressed="false">Claude Code</button>
+          </div>
+        </div>
+        <ol class="bridge-steps" id="connect-desktop">
+          <li>In the Claude desktop app, open <b>Settings</b>, then <b>Developer</b>, then <b>Edit Config</b>.</li>
+          <li>Open the file it shows, <code>claude_desktop_config.json</code>, and paste this in. If the file already lists servers, copy only the entry and add it inside <code>mcpServers</code>.</li>
+          <li>Save, quit Claude completely and open it again. Then share a floor plan and ask, "Check this against UDCPR."</li>
+        </ol>
+        <p class="mcp-sub" id="connect-code-note" hidden>Run this in a terminal, then start a new Claude Code session.</p>
+        <pre class="prompt-box" id="connect-snippet" tabindex="0" aria-label="Setup to copy"></pre>
+        <div class="connect-actions">
+          <button type="button" class="btn" id="connect-copy">Copy config</button>
+          <button type="button" class="btn ghost" id="connect-copy-entry">Copy entry only</button>
+        </div>
+        <p class="mcp-hint" data-when="hosted">Copy it now. The key is not shown again after you close this.</p>
+      </section>
+      <p class="mcp-hint">You need <a href="https://nodejs.org" target="_blank" rel="noopener">Node.js</a> 18 or newer on the computer that runs Claude.</p>
+    </div>
+  </div>
+
   <div class="modal-backdrop" id="mcp-modal" hidden>
     <div class="modal mcp-modal" role="dialog" aria-modal="true" aria-labelledby="mcp-title">
       <div class="mcp-head">

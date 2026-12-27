@@ -146,9 +146,39 @@ async function userById(id) {
   return load().find((u) => u.id === id) || null;
 }
 
+// ---- Personal keys: let Claude on the user's computer save to their account ----
+// A key names its user, so it can be looked up without a separate table. Only a
+// hash is stored, so the key itself can be shown once and never again.
+const MAX_KEYS = 10;
+const hashKey = (key) => crypto.createHash('sha256').update(key).digest();
+function publicKeys(user) { return (user.apiKeys || []).map(({ id, hint, createdAt }) => ({ id, hint, createdAt })); }
+
+async function createKey(uid) {
+  const user = await userById(uid);
+  const keys = user.apiKeys || [];
+  if (keys.length >= MAX_KEYS) throw new Error('You already have ' + MAX_KEYS + ' keys. Remove one you no longer use first.');
+  const key = 'dfi_' + user.id.replace(/^usr_/, '') + '_' + crypto.randomBytes(24).toString('base64url');
+  user.apiKeys = keys.concat({ id: 'key_' + crypto.randomBytes(6).toString('hex'), hash: hashKey(key).toString('hex'), hint: key.slice(-4), createdAt: new Date().toISOString() });
+  await persistUser(user);
+  return { key, keys: publicKeys(user) };
+}
+async function removeKey(uid, id) {
+  const user = await userById(uid);
+  user.apiKeys = (user.apiKeys || []).filter((k) => k.id !== id);
+  await persistUser(user);
+  return publicKeys(user);
+}
+async function userByKey(key) {
+  const m = /^dfi_([a-z0-9]+)_[A-Za-z0-9_-]{32}$/.exec(String(key || ''));
+  const user = m && await userById('usr_' + m[1]);
+  const given = hashKey(String(key));
+  return user && (user.apiKeys || []).some((k) => crypto.timingSafeEqual(Buffer.from(k.hash, 'hex'), given)) ? user : null;
+}
+
 const COOKIE = 'dfi_session';
 module.exports = {
   COOKIE, SESSION_DAYS,
   createUser, authenticate, publicUser, userById, sign, verifyToken,
-  upsertOAuthUser, verifyGoogleIdToken
+  upsertOAuthUser, verifyGoogleIdToken,
+  createKey, removeKey, publicKeys, userByKey
 };
