@@ -7,7 +7,7 @@ npm-debug.log
 .DS_Store
 *.log
 
-# Local data — production uses Supabase, and secrets go via Fly secrets.
+# Local data — production uses Supabase, and secrets go in Render environment variables.
 projects
 auth
 mcp

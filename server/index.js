@@ -272,7 +272,7 @@ app.post('/mcp', async (req, res) => {
 });
 
 const PORT = process.env.PORT || 3300;
-// Bind 0.0.0.0 so platform proxies (Fly.io, Render, …) can reach the app.
+// Bind 0.0.0.0 so platform proxies (Render, …) can reach the app.
 app.listen(PORT, '0.0.0.0', () => {
   console.log(`dfi-compliance-check running on 0.0.0.0:${PORT}`);
   if (!process.env.ANTHROPIC_API_KEY) console.warn('WARNING: ANTHROPIC_API_KEY not set — extraction will fail until configured.');

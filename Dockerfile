@@ -1,4 +1,4 @@
-# DFI compliance prototype — container image for Fly.io / Render / any Docker host.
+# DFI compliance prototype — container image for Render or any Docker host.
 FROM node:22-slim
 
 WORKDIR /app
