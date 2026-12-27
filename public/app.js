@@ -553,7 +553,8 @@
     if (wants3D) draw3D();
     if (viewMode === 'both') {
       resolveTag.textContent = '· 2D + 3D';
-      resolveHint.textContent = showInterior
+      var edges = updateDerived();
+      resolveHint.textContent = showInterior || (roomPolys() && !(edges && edges.parametric))
         ? 'Drag the 3D view to orbit it. ' + madeUp()
         : 'Drag a building edge in the plan to change its setback. Drag the 3D view to orbit it.' + (roomPolys() ? ' ' + madeUp(true) : '');
     }
@@ -1244,14 +1245,19 @@
     rooms.forEach(function (r) {
       var spot = window.DFIInterior.centreOf(r.poly), cxp = spot[0], cyp = spot[1];
       // Up to two lines, as large as the room allows, haloed so furniture can't cut through.
-      var rw = (Math.max.apply(0, r.poly.map(function (p) { return p[0]; })) - Math.min.apply(0, r.poly.map(function (p) { return p[0]; }))) * scale - 6;
-      var words = r.label.split(' '), lines = [r.label];
-      if (r.label.length * 6.2 > rw && words.length > 1) {
-        var mid = Math.ceil(words.length / 2);
-        lines = [words.slice(0, mid).join(' '), words.slice(mid).join(' ')];
-      }
-      var longest = Math.max.apply(0, lines.map(function (l) { return l.length; }));
-      var size = Math.max(8, Math.min(12, rw / (longest * 0.54)));
+      // Measured where the label sits, since a triangle or L is narrower than its box.
+      var cuts = [];
+      r.poly.forEach(function (a, i) { var b = r.poly[(i + 1) % r.poly.length]; if ((a[1] > cyp) !== (b[1] > cyp)) cuts.push(a[0] + (b[0] - a[0]) * (cyp - a[1]) / (b[1] - a[1])); });
+      var left = Math.max.apply(0, cuts.filter(function (x) { return x <= cxp; })), right = Math.min.apply(0, cuts.filter(function (x) { return x > cxp; }));
+      cxp = (left + right) / 2;
+      var rw = (right - left) * scale - 6;
+      // One line or two, whichever can be larger in the space there is.
+      var ys = r.poly.map(function (p) { return p[1]; }), rh = 2 * Math.min(cyp - Math.min.apply(0, ys), Math.max.apply(0, ys) - cyp) * scale - 4;
+      var words = r.label.split(' '), mid = Math.ceil(words.length / 2);
+      var fits = [[r.label]].concat(words.length > 1 ? [[words.slice(0, mid).join(' '), words.slice(mid).join(' ')]] : []).map(function (l) {
+        return { lines: l, size: Math.min(12, rw / (Math.max.apply(0, l.map(function (t) { return t.length; })) * 0.56), rh / (l.length * 1.15)) };
+      }).sort(function (p, q) { return q.size - p.size; });
+      var lines = fits[0].lines, size = Math.max(6.5, fits[0].size);
       var halo = '<g font-weight="500" paint-order="stroke" stroke="' + roomStyle(r.label).fill + '" stroke-width="3" stroke-linejoin="round">';
       frag += halo + lines.map(function (l, i) {
         return txt(ox + cxp * scale, oy + cyp * scale + size * 0.35 + (i - (lines.length - 1) / 2) * size * 1.15, escapeHtml(l), '#1d1e1b', size);
