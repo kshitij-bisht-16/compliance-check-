@@ -100,8 +100,10 @@ Code. It runs the same local server with two settings:
   else.
 - `DFI_URL`: the site the key came from. It must use https, except on localhost.
 
-The config uses `npx -y dfi-compliance`, so **the package has to be on npm before
-the live site offers this**. `package.json` is marked `private` until then.
+The package is not on npm yet, so the config installs it from this repository's
+`main` branch (see `server/connect.js`). npx may go on using the copy it first
+downloaded, so users might not get later versions. Publishing to npm would give
+them proper versions; `package.json` is marked `private` until then.
 
 ## Running the hosted version locally
 

@@ -113,6 +113,8 @@ test('a site that is down gives a clear message', async () => {
   assert.match(r.error, /Could not reach .*try again in a minute/);
 });
 
-test('the site hands out the published package, not a path on the server', async () => {
-  assert.deepEqual((await http('GET', '/api/connect')).body, { command: 'npx', args: ['-y', 'dfi-compliance'] });
+test('the site hands out an installable package, not a path on the server', async () => {
+  const { command, args } = (await http('GET', '/api/connect')).body;
+  assert.equal(command, 'npx');
+  assert.match(args[args.length - 1], /^https:\/\/codeload\.github\.com\/.+\/main$/);
 });
