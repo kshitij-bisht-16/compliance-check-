@@ -571,6 +571,9 @@ html.theme-switching *{ transition:none !important; }
   .sheet-title .meta{ text-align:left; }
 }
 
+/* The page is shared by the hosted site and the local version Claude opens. */
+html:not([data-mode=local]) [data-when=local], html[data-mode=local] [data-when=hosted]{ display:none !important; }
+
 @media print{
   body{ background:#fff; }
   body.printing-sheet .app, body.printing-sheet .toast-host{ display:none !important; }

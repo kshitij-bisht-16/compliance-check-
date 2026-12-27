@@ -52,7 +52,12 @@ const tools = [
     name: 'get_project',
     description: 'Get one saved project by id — full extraction, planning inputs, and compliance summary.',
     inputSchema: { type: 'object', properties: { id: { type: 'string' } }, required: ['id'] },
-    run: async (a) => { const p = await projects.get((a && a.id) || ''); if (!p) throw new Error('Project not found: ' + (a && a.id)); return p; }
+    run: async (a) => {
+      const p = await projects.get((a && a.id) || '');
+      if (!p) throw new Error('Project not found: ' + (a && a.id));
+      // The saved image is megabytes of base64, which is no use to the reader.
+      return { ...p, image: p.image ? 'saved with the project' : null };
+    }
   }
 ];
 
@@ -61,24 +66,26 @@ function toolContent(value, isError) {
   return { content: [{ type: 'text', text: text }], isError: !!isError };
 }
 
-// Handle one JSON-RPC message → resolves to a response object, or null for
+// `set` ({ tools, instructions }) replaces the default tools, which are all the
+// hosted endpoint offers. Handle one JSON-RPC message → resolves to a response object, or null for
 // notifications (nothing to send back). Async because some tools hit the store.
-async function dispatch(msg) {
+async function dispatch(msg, set) {
   if (!msg || typeof msg !== 'object') return null;
   const { id, method, params } = msg;
+  const available = (set && set.tools) || tools;
   const ok = (result) => ({ jsonrpc: '2.0', id: id, result: result });
   switch (method) {
     case 'initialize':
-      return ok({ protocolVersion: (params && params.protocolVersion) || DEFAULT_PROTOCOL, capabilities: { tools: {} }, serverInfo: SERVER_INFO });
+      return ok({ protocolVersion: (params && params.protocolVersion) || DEFAULT_PROTOCOL, capabilities: { tools: {} }, serverInfo: SERVER_INFO, ...(set && set.instructions ? { instructions: set.instructions } : {}) });
     case 'notifications/initialized':
     case 'initialized':
       return null;
     case 'ping':
       return ok({});
     case 'tools/list':
-      return ok({ tools: tools.map((t) => ({ name: t.name, description: t.description, inputSchema: t.inputSchema })) });
+      return ok({ tools: available.map((t) => ({ name: t.name, description: t.description, inputSchema: t.inputSchema })) });
     case 'tools/call': {
-      const t = tools.find((x) => x.name === (params && params.name));
+      const t = available.find((x) => x.name === (params && params.name));
       if (!t) return ok(toolContent('Unknown tool: ' + (params && params.name), true));
       try { return ok(toolContent(await t.run((params && params.arguments) || {}))); }
       catch (e) { return ok(toolContent('Error: ' + e.message, true)); }

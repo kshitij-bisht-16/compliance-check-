@@ -5,9 +5,8 @@ require('dotenv').config({ path: path.join(__dirname, '..', '.env') });
 const express = require('express');
 const multer = require('multer');
 
-const { extractBuildingData, parseModelJson, EXTRACTION_PROMPT } = require('./extraction');
-const { computeCompliance, loadBylawConfig } = require('./rulesEngine');
-const projects = require('./projectStore');
+const { extractBuildingData } = require('./extraction');
+const mountCoreRoutes = require('./coreRoutes');
 const auth = require('./authStore');
 const mcpClient = require('./mcpClient');
 const mcpTools = require('./mcpTools');
@@ -142,73 +141,7 @@ app.post('/api/extract', requireAuth, upload.single('image'), async (req, res) =
   }
 });
 
-app.post('/api/comply', (req, res) => {
-  try {
-    const bylawConfig = loadBylawConfig();
-    const result = computeCompliance(req.body || {}, bylawConfig);
-    res.json(result);
-  } catch (err) {
-    console.error('[comply]', err);
-    res.status(500).json({ error: err.message });
-  }
-});
-
-// Exposes the exact extraction prompt so the manual Claude.ai bridge in the UI
-// uses the same instructions the automated /api/extract route would.
-app.get('/api/extraction-prompt', (req, res) => {
-  res.json({ prompt: EXTRACTION_PROMPT });
-});
-
-// Parses a raw model response (e.g. pasted back from claude.ai) into the same
-// structured shape the automated route returns — one place for the parse logic.
-app.post('/api/parse-extraction', (req, res) => {
-  const raw = (req.body && req.body.raw) || '';
-  const result = parseModelJson(raw);
-  res.json({ data: result.data, raw, error: result.error });
-});
-
-app.get('/api/bylaw-config', (req, res) => {
-  try {
-    res.json(loadBylawConfig());
-  } catch (err) {
-    res.status(500).json({ error: err.message });
-  }
-});
-
-// ---- Projects (CRUD, scoped to the signed-in user; Supabase or files) ----
-app.get('/api/projects', requireAuth, async (req, res) => {
-  try { res.json({ projects: await projects.list(req.user.id) }); }
-  catch (err) { console.error('[projects.list]', err); res.status(500).json({ error: err.message }); }
-});
-
-app.get('/api/projects/:id', requireAuth, async (req, res) => {
-  try {
-    const p = await projects.get(req.params.id, req.user.id);
-    if (!p) return res.status(404).json({ error: 'Not found' });
-    res.json(p);
-  } catch (err) { res.status(400).json({ error: err.message }); }
-});
-
-app.post('/api/projects', requireAuth, async (req, res) => {
-  try { res.status(201).json(await projects.create(req.body || {}, req.user.id)); }
-  catch (err) { console.error('[projects.create]', err); res.status(500).json({ error: err.message }); }
-});
-
-app.put('/api/projects/:id', requireAuth, async (req, res) => {
-  try {
-    const p = await projects.update(req.params.id, req.body || {}, req.user.id);
-    if (!p) return res.status(404).json({ error: 'Not found' });
-    res.json(p);
-  } catch (err) { res.status(400).json({ error: err.message }); }
-});
-
-app.delete('/api/projects/:id', requireAuth, async (req, res) => {
-  try {
-    const ok = await projects.remove(req.params.id, req.user.id);
-    if (!ok) return res.status(404).json({ error: 'Not found' });
-    res.json({ ok: true });
-  } catch (err) { res.status(400).json({ error: err.message }); }
-});
+mountCoreRoutes(app, requireAuth);
 
 // ---- MCP client: connect the app OUT to external MCP servers ----
 // Local only: adding or calling a server starts a command on this machine.

@@ -6,8 +6,15 @@ const fs = require('fs');
 const path = require('path');
 const sb = require('./supabase');
 
-const DIR = path.join(__dirname, '..', 'projects');
+let DIR = path.join(__dirname, '..', 'projects');
+let localOnly = false;
 const TABLE = 'projects';
+
+// The local version keeps projects in the user's own folder and never uses a
+// database, whatever happens to be set in the environment.
+function useLocalFiles(dir) { DIR = dir; localOnly = true; }
+function dataDir() { return DIR; }
+function useDb() { return !localOnly && sb.configured(); }
 
 function ensureDir() { if (!fs.existsSync(DIR)) fs.mkdirSync(DIR, { recursive: true }); }
 function idFor() { return 'proj_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6); }
@@ -40,7 +47,7 @@ function readAllFiles() {
 }
 
 async function list(ownerId) {
-  if (sb.configured()) {
+  if (useDb()) {
     // visible = owned OR legacy (owner_id null)
     const filter = ownerId ? 'or=(owner_id.' + sb.eq(ownerId) + ',owner_id.is.null)&' : '';
     const rows = await sb.select(TABLE, filter + 'select=data&order=updated_at.desc');
@@ -51,7 +58,7 @@ async function list(ownerId) {
 }
 
 async function get(id, ownerId) {
-  if (sb.configured()) {
+  if (useDb()) {
     const rows = await sb.select(TABLE, 'id=' + sb.eq(id) + '&select=data');
     if (!rows || !rows.length) return null;
     const p = rows[0].data;
@@ -67,7 +74,7 @@ async function get(id, ownerId) {
 async function create(data, ownerId) {
   const now = new Date().toISOString();
   const project = Object.assign({}, data, { id: idFor(), ownerId: ownerId || null, createdAt: now, updatedAt: now });
-  if (sb.configured()) {
+  if (useDb()) {
     await sb.insert(TABLE, { id: project.id, owner_id: project.ownerId, data: project, updated_at: now });
   } else {
     ensureDir();
@@ -85,7 +92,7 @@ async function update(id, data, ownerId) {
     createdAt: existing.createdAt,
     updatedAt: new Date().toISOString()
   });
-  if (sb.configured()) {
+  if (useDb()) {
     await sb.update(TABLE, 'id=' + sb.eq(id), { data: project, owner_id: project.ownerId, updated_at: project.updatedAt });
   } else {
     fs.writeFileSync(fileFor(id), JSON.stringify(project, null, 2));
@@ -96,9 +103,9 @@ async function update(id, data, ownerId) {
 async function remove(id, ownerId) {
   const existing = await get(id, ownerId);
   if (!existing) return false;
-  if (sb.configured()) await sb.remove(TABLE, 'id=' + sb.eq(id));
+  if (useDb()) await sb.remove(TABLE, 'id=' + sb.eq(id));
   else fs.unlinkSync(fileFor(id));
   return true;
 }
 
-module.exports = { list, get, create, update, remove, summarize };
+module.exports = { useLocalFiles, dataDir, list, get, create, update, remove, summarize };

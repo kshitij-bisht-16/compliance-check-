@@ -1,9 +1,30 @@
 {
-  "name": "dfi-compliance-check",
+  "name": "dfi-compliance",
   "version": "0.1.0",
   "private": true,
-  "description": "Feasibility prototype: AI extraction of concept sketches into structured building data, run through a configurable bylaw compliance rules engine.",
+  "description": "Checks architectural floor plans against UDCPR-style bylaws from Claude, with a local 2D/3D viewer. Also the hosted feasibility prototype.",
   "type": "commonjs",
+  "bin": {
+    "dfi-compliance": "bin/dfi-compliance.js"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "files": [
+    "bin",
+    "public",
+    "config/bylaws.json",
+    "server/mcp.js",
+    "server/mcpTools.js",
+    "server/localTools.js",
+    "server/localApp.js",
+    "server/coreRoutes.js",
+    "server/floorPlan.js",
+    "server/projectStore.js",
+    "server/supabase.js",
+    "server/rulesEngine.js",
+    "server/extraction.js"
+  ],
   "scripts": {
     "start": "node server/index.js",
     "dev": "node --watch server/index.js",

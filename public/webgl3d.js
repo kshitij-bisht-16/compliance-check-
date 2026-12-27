@@ -444,7 +444,8 @@ function groundLabel(text, x, z, deg, size) {
   const m = new THREE.Mesh(new THREE.PlaneGeometry(size * c.width / c.height, size), new THREE.MeshBasicMaterial({ map: t, transparent: true, depthWrite: false, toneMapped: false }));
   m.rotation.set(-Math.PI / 2, 0, deg * Math.PI / 180); m.position.set(x, 0.006, z); m.userData.own = true; m.userData.flat = true; group.add(m);
 }
-function buildSite(W, D, showDims) {
+// `noPlot`: a flat on its own, so there is no boundary or road to mark.
+function buildSite(W, D, showDims, noPlot) {
   // Metre grid that fades out, so there is no horizon edge.
   const R = Math.max(W, D) * 1.9 + 6;
   // The ground only receives shadow, so it stays as dark as the backdrop.
@@ -462,13 +463,13 @@ function buildSite(W, D, showDims) {
   const grid = new THREE.LineSegments(g, new THREE.LineBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false })); grid.position.y = -0.022; grid.userData.own = true; group.add(grid);
 
   const c = [[0, 0], [W, 0], [W, D], [0, D]], e = [];
-  c.forEach((p, i) => e.push(p, c[(i + 1) % 4])); siteLine(e, '#9db8e0', 0.75, true);
+  c.forEach((p, i) => e.push(p, c[(i + 1) % 4])); if (!noPlot) siteLine(e, '#9db8e0', 0.75, true);
   if (!showDims) return;
   // The plot, dimensioned on the ground like the 2D plan.
   const o = 0.7, k = 0.14, z = D + o, x = W + o;
   siteLine([[0, z], [W, z], [-k, z + k], [k, z - k], [W - k, z + k], [W + k, z - k], [x, 0], [x, D], [x - k, k], [x + k, -k], [x - k, D + k], [x + k, D - k]], '#c9cdd4', 0.8);
   const s = Math.min(0.62, Math.max(0.42, Math.max(W, D) * 0.036)), f = v => (Math.round(v * 10) / 10) + ' m';
-  groundLabel(f(W), W / 2, z + s * 0.75, 0, s); groundLabel(f(D), x + s * 0.75, D / 2, 90, s); groundLabel('Road', W / 2, z + s * 2, 0, s);
+  groundLabel(f(W), W / 2, z + s * 0.75, 0, s); groundLabel(f(D), x + s * 0.75, D / 2, 90, s); if (!noPlot) groundLabel('Road', W / 2, z + s * 2, 0, s);
 }
 
 // ---------------------------------------------------------------- build
@@ -533,7 +534,7 @@ function build(data) {
     });
   }
   const oneColumn = wide < W + 0.5;
-  buildSite(W, D, oneColumn); flush();
+  buildSite(W, D, oneColumn, data.noPlot); flush();
   if (oneColumn) [[-W / 2, D / 2 + 2], [W / 2, D / 2 + 2], [W / 2 + 1.5, D / 2], [W / 2 + 1.5, -D / 2], [-W / 2, -D / 2]].forEach(q => outline.push(new THREE.Vector3(q[0], 0, q[1])));
 
   const sphere = modelBox.getBoundingSphere(new THREE.Sphere()); modelRadius = sphere.radius || 10;

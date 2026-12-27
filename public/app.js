@@ -1,4 +1,7 @@
 (function () {
+  // Served from the user's own computer, where Claude reads the drawing in chat:
+  // no accounts and no API key (see server/localApp.js).
+  var isLocal = document.documentElement.getAttribute('data-mode') === 'local';
   var fileInput = document.getElementById('file-input');
   var uploadBox = document.getElementById('upload-box');
   var preview = document.getElementById('preview');
@@ -244,8 +247,14 @@
     var reader = new FileReader();
     reader.onload = function () {
       if (selectedFile !== file) return;
+      // Locally, the first image added is the drawing Claude already read in chat.
+      var keepReading = isLocal && lastExtraction && !uploadedImage;
       uploadedImage = reader.result;
       window.BlueprintEditor.load(uploadedImage);
+      preview.src = reader.result;
+      preview.style.display = 'block';
+      uploadBox.classList.add('has-file');
+      if (keepReading) { scheduleSave(); return; }
       // Results from the previous drawing must never appear to describe this one.
       lastExtraction = null; massingBlocks = null; lastComplianceSummary = null;
       resultsSection.hidden = true; rawOutput.textContent = '';
@@ -254,9 +263,6 @@
       Object.keys(inputs).forEach(function (k) { inputs[k].value = ''; });
       markStep(1, false); markStep(2, false); markStep(3, false);
       renderDiagram();
-      preview.src = reader.result;
-      preview.style.display = 'block';
-      uploadBox.classList.add('has-file');
       runBtn.disabled = false;
       setStatus('');
       scheduleSave(); // persist the uploaded drawing with the project
@@ -356,18 +362,8 @@
 
     // Pre-fill everything the extraction actually read — including the values the
     // compliance check hinges on (setbacks, plot, height), when the drawing gave them.
-    var plot = d.plot || {};
-    var sb = d.setbacks_m || {};
-    prefill(inputs.footprint, d.total_footprint_sqm_estimate);
-    prefill(inputs.units, d.unit_count_estimate);
-    prefill(inputs.plotw, plot.width_m);
-    prefill(inputs.plotd, plot.depth_m);
-    if (plot.width_m == null && plot.depth_m == null) prefill(inputs.plot, plot.area_sqm);
-    prefill(inputs.front, sb.front);
-    prefill(inputs.rear, sb.rear);
-    prefill(inputs.side, sb.side);
-    prefill(inputs.height, d.building_height_m);
-    prefill(inputs.floors, d.floor_count);
+    var read = window.DFIPlanning.fromExtraction(d);
+    Object.keys(read).forEach(function (k) { prefill(inputs[k], read[k]); });
     markStep(1, true);
     scheduleSave();
   }
@@ -602,24 +598,20 @@
   function numEl(el) { var n = parseFloat(el && el.value); return isFinite(n) ? n : null; }
   function round1(n) { return Math.round(n * 10) / 10; }
 
-  // If plot width & depth are given, they drive plot area and an envelope-derived
-  // footprint (setbacks carve the building out of the plot). Otherwise fall back to
-  // a rough square from plot area, for display only.
+  // If plot width & depth are given, they drive plot area and the footprint (see
+  // planning.js). Otherwise fall back to a rough square from plot area, for
+  // display only.
   function updateDerived() {
-    var W = numEl(inputs.plotw), D = numEl(inputs.plotd);
-    if (W && D) {
-      inputs.plot.value = round1(W * D);
-      var side = numEl(inputs.side) || 0, front = numEl(inputs.front) || 0, rear = numEl(inputs.rear) || 0;
-      var bW = W - 2 * side, bD = D - front - rear;
-      var valid = bW > 0 && bD > 0;
-      // Keep footprint honest: no buildable envelope → footprint 0, not a stale value.
-      inputs.footprint.value = valid ? round1(bW * bD) : 0;
+    var d = window.DFIPlanning.derive(captureInputs(), lastExtraction);
+    if (d) {
+      inputs.plot.value = d.plot;
+      inputs.footprint.value = d.footprint;
       var msg = null;
-      if (!valid) {
-        if (bW <= 0) msg = 'Side setbacks (2 × ' + round1(side) + ' = ' + round1(2 * side) + ' m) leave no width on a ' + round1(W) + ' m plot.';
-        else msg = 'Front + rear setbacks (' + round1(front) + ' + ' + round1(rear) + ' = ' + round1(front + rear) + ' m) leave no depth on a ' + round1(D) + ' m plot.';
+      if (!d.valid) {
+        if (d.bW <= 0) msg = 'Side setbacks (2 × ' + round1(d.side) + ' = ' + round1(2 * d.side) + ' m) leave no width on a ' + round1(d.W) + ' m plot.';
+        else msg = 'Front + rear setbacks (' + round1(d.front) + ' + ' + round1(d.rear) + ' = ' + round1(d.front + d.rear) + ' m) leave no depth on a ' + round1(d.D) + ' m plot.';
       }
-      return { W: W, D: D, parametric: true, valid: valid, invalidMsg: msg };
+      return { W: d.W, D: d.D, parametric: true, valid: d.valid, invalidMsg: msg };
     }
     var area = numEl(inputs.plot);
     if (area) { var s = Math.sqrt(area); return { W: s, D: s, parametric: false, valid: true }; }
@@ -853,13 +845,20 @@
   function draw3D() {
     var geom = updateDerived();
     function msg(t) { if (webglCanvas) webglCanvas.style.display = 'none'; resolveTag.textContent = '· 3D massing'; if (viewMode === 'both') return; resolveSvg.style.display = ''; resolveSvg.innerHTML = '<div class="resolve-empty">' + t + '</div>'; resolveHint.textContent = ''; }
+    // A flat or unit plan has no plot, so its drawn rooms set the size instead.
+    var unplotted = !(geom && geom.parametric) && !!roomPolys();
+    if (unplotted) {
+      var pts = []; roomPolys().forEach(function (r) { pts = pts.concat(r.poly); });
+      geom = { W: Math.max.apply(0, pts.map(function (p) { return p[0]; })), D: Math.max.apply(0, pts.map(function (p) { return p[1]; })), parametric: false, valid: true };
+    }
     if (!geom) { return msg('Enter plot dimensions to see the 3D massing.'); }
     if (geom.parametric && !geom.valid) { return msg('Fix the plot geometry (setbacks exceed the plot) to see the 3D massing.'); }
 
     var W = geom.W, D = geom.D;
-    var front = numEl(inputs.front) || 0, rear = numEl(inputs.rear) || 0, side = numEl(inputs.side) || 0;
+    var front = unplotted ? 0 : numEl(inputs.front) || 0, rear = unplotted ? 0 : numEl(inputs.rear) || 0, side = unplotted ? 0 : numEl(inputs.side) || 0;
     var floors = numEl(inputs.floors) ? Math.max(1, Math.round(numEl(inputs.floors))) : null;
-    var Hm = numEl(inputs.height) || (floors ? floors * 3.2 : null);
+    var Hm = numEl(inputs.height) || (floors ? floors * 3.2 : unplotted ? roomLevels().length * 3.2 : null);
+    var guessedHeight = unplotted && !numEl(inputs.height) ? ' No height was given, so each floor is shown as 3.2 m.' : '';
     if (!Hm) { return msg('Enter floors or height to extrude the 3D massing.'); }
     var nFloors = floors || Math.max(1, Math.round(Hm / 3.2));
 
@@ -941,7 +940,7 @@
         // Floors that were counted but never drawn stay plain.
         if (nAll > lv3.length) blocks.push({ poly: [[bx0, by0], [bx1, by0], [bx1, by1], [bx0, by1]], z0: plinth + lv3.length * st, z1: Hm, floors: nAll - lv3.length });
       }
-      window.DFI3D.build({ shell: shell, blocks: blocks, W: W, D: D, Hm: Hm, interiorBounds: interiorBounds, interiorOn: interiorOn });
+      window.DFI3D.build({ shell: shell, blocks: blocks, W: W, D: D, noPlot: unplotted, Hm: Hm, interiorBounds: interiorBounds, interiorOn: interiorOn });
       window.DFI3D.setAutoRotate(spin3d);
       var multiLbl = currentFloor === 'all' && stackFloors ? 'All · Stacked' : floorLabel(currentFloor);
       resolveTag.textContent = (interiorOn ? '· interior' : '· 3D') + (interiorOn && roomLevels().length > 1 ? ' · ' + multiLbl : '');
@@ -951,6 +950,7 @@
             : 'Drag to orbit, scroll to zoom. Walls are cut at 1.5 m. Doors, windows and furniture are representative, not read from the drawing.' + (currentFloor === 'all' && roomLevels().length > 1 ? ' Tap Stacked to raise floors one above another.' : ''))
         : shell ? 'Drag to orbit, scroll to zoom. Windows, doors and the gate are representative. Turn on Interior to see inside.'
         : 'Drag to orbit, scroll to zoom. A line marks each floor.';
+      resolveHint.textContent += guessedHeight;
       return;
     }
     if (webglCanvas) webglCanvas.style.display = 'none';
@@ -1093,17 +1093,19 @@
   function roomStyle(label) {
     var l = (label || '').toLowerCase();
     function has() { for (var i = 0; i < arguments.length; i++) if (l.indexOf(arguments[i]) >= 0) return true; return false; }
-    if (has('bed', 'master')) return { cat: 'bed', fill: '#e2ece0' };
+    // First, so a "Master Bath" or "Bedroom 2 Toilet" is a bathroom.
+    if (has('toilet', 'bath', 'w.c', 'wc', 'wash')) return { cat: 'bath', fill: '#d9e7f2' };
+    if (has('bed')) return { cat: 'bed', fill: '#e2ece0' };
     if (has('dining')) return { cat: 'dining', fill: '#f1e7d4' };
     if (has('living', 'hall', 'lounge', 'drawing')) return { cat: 'living', fill: '#f1e7d4' };
     if (has('kitchen')) return { cat: 'kitchen', fill: '#fbe5cf' };
-    if (has('toilet', 'bath', 'w.c', 'wc', 'wash')) return { cat: 'bath', fill: '#d9e7f2' };
     if (has('park')) return { cat: 'parking', fill: '#e4e4de' };
     if (has('balcon', 'terrace', 'veranda', 'deck', 'sit out', 'sitout')) return { cat: 'balcony', fill: '#d7ece4' };
     if (has('stair', 'steps')) return { cat: 'stair', fill: '#e6e2f0' };
     if (has('puja', 'pooja', 'mandir', 'temple')) return { cat: 'puja', fill: '#f6efca' };
     if (has('dress', 'ward', 'store', 'closet', 'utility')) return { cat: 'store', fill: '#efe0e7' };
     if (has('lobby', 'foyer', 'passage', 'corridor', 'entr')) return { cat: 'passage', fill: '#eceae2' };
+    if (has('master')) return { cat: 'bed', fill: '#e2ece0' };
     return { cat: 'room', fill: '#eef0f4' };
   }
 
@@ -1387,19 +1389,7 @@
   });
 
   function readInputs() {
-    return {
-      plot_area_sqm: inputs.plot.value,
-      floors: inputs.floors.value,
-      footprint_sqm: inputs.footprint.value,
-      unit_count: inputs.units.value,
-      setback_front_m: inputs.front.value,
-      setback_rear_m: inputs.rear.value,
-      setback_side_m: inputs.side.value,
-      height_m: inputs.height.value,
-      road_width_m: inputs.road.value,
-      parking_provided: inputs.parking.value,
-      rooms: (lastExtraction && Array.isArray(lastExtraction.rooms)) ? lastExtraction.rooms : []
-    };
+    return window.DFIPlanning.toCompliance(captureInputs(), lastExtraction && lastExtraction.rooms);
   }
 
   function ensurePrintRegion(html) {
@@ -1704,8 +1694,8 @@
   });
   pvSearch.addEventListener('input', renderProjects);
 
-  function openProject(id) {
-    api('GET', '/api/projects/' + id).then(applyProject).catch(function (e) { toast('Could not open: ' + e.message, 'err'); });
+  function openProject(id, step) {
+    api('GET', '/api/projects/' + id).then(function (p) { applyProject(p, step); }).catch(function (e) { toast('Could not open: ' + e.message, 'err'); });
   }
   function duplicateProject(id) {
     api('GET', '/api/projects/' + id).then(function (p) {
@@ -1756,7 +1746,7 @@
     stepDone = { 1: false, 2: false, 3: false }; refreshSteps();
     setStatus('');
   }
-  function applyProject(p) {
+  function applyProject(p, step) {
     restoring = true; currentProject = p;
     resetEditor();
     editorName.textContent = p.name || 'Untitled project';
@@ -1767,7 +1757,10 @@
     if (p.extraction) { rawOutput.textContent = JSON.stringify(p.extraction, null, 2); renderExtraction(p.extraction); }
     applyInputs(p.inputs);
     lastComplianceSummary = p.compliance || null;
-    showEditor(); goToStep(1, { silent: true });
+    // Without a plot there is no setback plan to draw, so start with the rooms.
+    showInterior = !!roomPolys() && !updateDerived();
+    interiorBtn.classList.toggle('active', showInterior);
+    showEditor(); goToStep(step || 1, { silent: true });
     if (p.extraction) runCompliance(false);
     setTimeout(function () { restoring = false; markSaved(); }, 60);
   }
@@ -1784,9 +1777,20 @@
   function doSave() {
     if (!currentProject || currentProject._guest) return;
     api('PUT', '/api/projects/' + currentProject.id, captureState())
-      .then(function (p) { currentProject = p; markSaved(); })
+      .then(function (p) { if (currentProject && currentProject.id === p.id) { currentProject = p; markSaved(); } })
       .catch(function (e) { saveState.textContent = 'Save failed'; });
   }
+  // Claude may have changed the open project from the chat, so pick that up when
+  // the user comes back to this page.
+  if (isLocal) document.addEventListener('visibilitychange', function () {
+    var open = currentProject;
+    if (document.hidden || !open || saveState.textContent === 'Saving…') return;
+    api('GET', '/api/projects/' + open.id).then(function (p) {
+      if (currentProject !== open || p.updatedAt === open.updatedAt) return;
+      applyProject(p, currentStep);
+      toast('Updated with the latest from Claude', 'ok');
+    }).catch(function () {});
+  });
   function markSaved() { saveState.textContent = 'All changes saved'; saveState.classList.add('saved'); }
 
   // ---- new project modal ----
@@ -1884,7 +1888,12 @@
 
   function checkAuth() {
     fetch('/api/auth/me').then(function (r) { return r.ok ? r.json() : null; }).then(function (d) {
-      if (d && d.user) { setUser(d.user); authView.hidden = true; showProjects(); }
+      if (d && d.user) {
+        setUser(d.user); authView.hidden = true; showProjects();
+        // Links from Claude name a project; its reading is ready, so go to the checks.
+        var linked = new URLSearchParams(location.search).get('project');
+        if (linked) { history.replaceState(null, '', location.pathname); openProject(linked, 2); }
+      }
       else showAuth();
     }).catch(showAuth);
   }

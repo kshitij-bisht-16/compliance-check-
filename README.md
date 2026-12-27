@@ -56,7 +56,40 @@ compliance sheet still describes the proposal schematic, not the traced model.
 
 Geometry regression checks: `node --test test-sketches/blueprint-geometry.test.js`.
 
-## Running locally
+## Use it from Claude, on your own computer
+
+Claude reads the drawing with your own Claude subscription, and this app checks
+it. There is no API key, account or server to set up. You need Node.js 18 or
+newer.
+
+The package is not on npm yet, so point Claude at this folder after running
+`npm install` in it:
+
+```bash
+claude mcp add --scope user dfi-compliance -- node /full/path/to/bin/dfi-compliance.js
+```
+
+For Claude Desktop, add this inside `mcpServers` in its config file, then quit
+and reopen Claude:
+
+```json
+"dfi-compliance": {
+  "command": "node",
+  "args": ["/full/path/to/bin/dfi-compliance.js"]
+}
+```
+
+Share a floor plan with Claude and ask, "Check this against UDCPR." Claude calls
+`check_floor_plan`, explains the result and gives you a link to the 2D plan, 3D
+view and draft sheet. If something was misread, say so and Claude corrects the
+same project.
+
+- Projects are files in `~/.dfi-compliance` (change with `DFI_DATA_DIR`).
+- The viewer runs at `http://localhost:4820` (change with `DFI_PORT`). It only
+  accepts connections from the same computer, and links work while Claude is open.
+- `node bin/dfi-compliance.js view` shows saved projects without Claude.
+
+## Running the hosted version locally
 
 ```bash
 cd dfi-compliance-check
