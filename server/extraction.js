@@ -30,10 +30,15 @@ Return ONLY a JSON object, no markdown fences, no other text, matching exactly t
   "unit_count_estimate": number_or_null,
   "door_count_estimate": number_or_null,
   "window_count_estimate": number_or_null,
+  "blueprint_geometry": {
+    "walls": [{"id": string, "a": [number, number], "b": [number, number], "thickness_m": number_or_null, "height_m": number_or_null}],
+    "openings": [{"wall_id": string, "kind": "door" or "window", "start": number, "end": number, "sill_m": number_or_null, "height_m": number_or_null}]
+  },
   "confidence_notes": string
 }
 
 Rules:
+- BLUEPRINT TRACES: blueprint_geometry is a separate, image-aligned tracing layer for ONE floor plan. Wall a/b are centre-line endpoints in NORMALIZED IMAGE coordinates [0,1], origin at the full image's TOP LEFT, x right, y down. Preserve angles, position and shape exactly as visible. Trace each physical wall only once, not once per adjacent room. Split at wall junctions. Do not convert room polygons into guessed walls. For sheets containing multiple floor plans, trace ONLY the ground floor; if not identifiable leave walls/openings empty. Openings reference wall_id, with start/end fractions along that wall from a toward b (0 <= start < end <= 1). Include only clearly visible doors/windows; do not invent their positions. Thickness, wall height, opening height and sill must be explicitly dimensioned to return metric values, otherwise null. Never use conventional default sizes. These are UNREVIEWED candidates and will be overlaid on the source image for human correction. If geometry is illegible, return empty arrays.
 - SCALE IS DECISIVE. Set "dimensions_present" true ONLY if the drawing has visible dimension lines, a stated scale (e.g. "1:100"), or a scale bar. If it does, use them and say so in "scale_note". If it does NOT, set "dimensions_present" false, set every metric field you cannot read to null, and put ONLY rough proportional guesses in room areas/footprint while stating clearly in confidence_notes that these are unscaled and unreliable. Never invent setbacks, plot dimensions, or height from an unscaled sketch — return null.
 - SETBACKS: read the dimensioned gaps between the plot boundary and the building footprint on a site/ground-floor plan (front = the road side). Report each only if there is a dimension for it; otherwise null. Front setback and side/rear may differ — report the actual measured value, not a typical one.
 - PLOT: report width_m, depth_m and area_sqm only if dimensioned or stated. "abutting_road_width_m" only if the road width is labelled.
@@ -61,7 +66,7 @@ async function extractBuildingData(imageBase64, mediaType) {
 
   const response = await getClient().messages.create({
     model: process.env.ANTHROPIC_MODEL || 'claude-sonnet-5',
-    max_tokens: 1500,
+    max_tokens: 8192,
     messages: [
       {
         role: 'user',

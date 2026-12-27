@@ -1,0 +1,37 @@
+/* Blueprint tracing workspace. Shares tokens, buttons and fields with style.css. */
+.bp-workspace{padding:4px 16px 16px}
+.bp-workspace h3{display:none} /* the fold it sits in carries the title */
+.bp-note{font-size:13px;color:var(--ink-soft);margin:0}
+.bp-intro{max-width:720px}
+.bp-toolbar{display:flex;gap:8px 16px;flex-wrap:wrap;align-items:center;margin:16px 0}
+.bp-toolbar label{display:inline-flex;align-items:center;gap:8px;font-size:13px;color:var(--ink-soft)}
+.bp-workspace input:not([type=checkbox]):not([type=range]),.bp-workspace select{min-height:32px;padding:4px 8px;font-size:13px}
+.bp-toolbar input:not([type=checkbox]):not([type=range]){width:88px}
+.bp-toolbar input[type=range]{width:120px}
+.bp-end{margin-left:auto;display:flex;gap:8px}
+.bp-layout{display:grid;grid-template-columns:minmax(0,1fr) 256px;gap:24px}
+.bp-stage{height:540px;overflow:auto;background:var(--paper-deep);border:1px solid var(--line);border-radius:4px;position:relative}
+#bp-svg{display:block;width:100%;height:auto;min-height:150px;touch-action:none;cursor:crosshair;background:white}
+.bp-stage svg text{font-family:var(--mono);font-size:12px;paint-order:stroke;stroke:white;stroke-width:3px;fill:#102c46}
+.bp-stage svg .bp-hit{cursor:pointer}
+.bp-properties h4{margin:0 0 4px;font-size:14px}
+.bp-properties label{display:block;margin:12px 0 0;color:var(--ink-soft);font-size:13px}
+.bp-properties label[hidden]{display:none}
+.bp-properties label input:not([type=checkbox]){display:block;width:100%;margin-top:4px}
+.bp-properties label.bp-check{display:flex;align-items:flex-start;gap:8px}
+.bp-properties label.bp-check[hidden]{display:none}
+.bp-check input{margin:3px 0 0}
+.bp-properties .btn{margin:16px 0 12px}
+#bp-message{white-space:pre-line;max-height:160px;overflow:auto;margin:16px 0 0;color:var(--ink-soft)}
+#bp-3d{width:100%;height:480px;display:block;touch-action:none}
+.bp-viewer{border:1px solid var(--line);border-radius:4px;margin-top:16px;overflow:hidden}
+.bp-viewer .bp-toolbar{padding:0 16px}
+.bp-viewer .bp-toolbar b{font-weight:500}
+.bp-viewer>.bp-note{padding:12px 16px}
+#bp-count{font-size:13px;color:var(--ink-faint)}
+/* Until a drawing is uploaded there is nothing to trace, so only the introduction shows. */
+.bp-idle .bp-toolbar,.bp-idle .bp-layout,.bp-idle .bp-viewer,.bp-idle #bp-message{display:none}
+.bp-workspace:not(.bp-idle) #bp-empty{display:none}
+#bp-empty{margin:12px 0 0}
+@media(max-width:900px){.bp-layout{grid-template-columns:1fr}.bp-stage{height:400px}}
+@media(max-width:620px){.bp-end{margin-left:0}}

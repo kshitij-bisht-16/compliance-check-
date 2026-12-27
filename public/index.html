@@ -3,10 +3,10 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>DFI · Compliance Check Prototype</title>
+<title>DFI Compliance check</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600;9..144,700&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="/style.css">
 <script>
   // Set theme before first paint to avoid a flash. Defaults to dark; honours a saved choice.
@@ -23,99 +23,83 @@
 <body>
   <div class="app">
     <header class="app-head">
-      <span><b>DFI</b> &middot; Compliance Check Prototype</span>
-      <span class="head-right">
-        <span class="hr-tag">Feasibility test &middot; not the final product</span>
-        <span class="user-chip" id="user-chip" hidden>
-          <button class="theme-toggle" id="mcp-btn" type="button">Integrations</button>
-          <span id="user-name"></span>
-          <button class="theme-toggle" id="signout-btn" type="button">Sign out</button>
-        </span>
-        <button class="theme-toggle" id="theme-toggle" type="button">Light</button>
+      <span class="brand"><b>DFI</b> <span class="long">Compliance check</span></span>
+      <span class="crumb">
+        <button class="crumb-back" id="back-projects" type="button"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg>Projects</button>
+        <span class="eb-name" id="editor-project-name">Untitled project</span>
+        <span class="eb-save" id="editor-save-state"></span>
       </span>
+      <details class="menu" id="user-chip" hidden>
+        <summary><span id="user-name"></span><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></summary>
+        <div class="menu-list">
+          <button type="button" id="theme-toggle">Light theme</button>
+          <button type="button" id="mcp-btn">Integrations</button>
+          <button type="button" id="signout-btn">Sign out</button>
+          <span class="menu-note">Feasibility prototype</span>
+        </div>
+      </details>
     </header>
 
     <section id="projects-view" class="projects-view">
       <div class="pv-head">
         <div>
-          <div class="eyebrow">Compliance workspace</div>
           <h1>Projects</h1>
-          <p>Each project saves its extraction, planning inputs, compliance result and draft sheet as a file on disk (<code>projects/&lt;id&gt;.json</code>).</p>
+          <p>Each project keeps its drawing, planning inputs, compliance result and draft sheet.</p>
         </div>
-        <button class="btn" id="new-project-btn" type="button">+ New project</button>
+        <button class="btn" id="new-project-btn" type="button">New project</button>
       </div>
       <div class="pv-toolbar">
-        <input type="search" id="pv-search" placeholder="Search projects…">
+        <input type="search" id="pv-search" placeholder="Search" aria-label="Search projects">
         <span class="status" id="pv-count"></span>
       </div>
       <div class="projects-grid" id="projects-grid"></div>
       <div class="projects-empty" id="projects-empty" hidden>
-        <div class="pe-ico">◧</div>
-        <p>No projects yet. Create one to run a drawing through extraction, compliance and a draft sheet — it’ll be saved here.</p>
-        <button class="btn" id="empty-new-btn" type="button">+ New project</button>
+        <p>No projects yet. Create one to check a drawing against the bylaws and draft a review sheet.</p>
+        <button class="btn" id="empty-new-btn" type="button">New project</button>
       </div>
     </section>
 
     <div id="editor-view" class="editor-view" hidden>
-    <div class="editor-bar">
-      <button class="btn ghost small" id="back-projects" type="button">&larr; Projects</button>
-      <span class="eb-name" id="editor-project-name">Untitled project</span>
-      <span class="eb-save" id="editor-save-state"></span>
+    <div class="flow-bar">
+      <nav class="stepper" id="stepper" aria-label="Steps">
+        <button class="step-btn active" type="button" data-step="1"><span class="num"><b>1</b><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg></span><span class="lab">Upload</span></button>
+        <button class="step-btn" type="button" data-step="2"><span class="num"><b>2</b><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg></span><span class="lab">Compliance</span></button>
+        <button class="step-btn" type="button" data-step="3"><span class="num"><b>3</b><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg></span><span class="lab">Draft sheet</span></button>
+      </nav>
+      <div class="step-controls">
+        <span class="sr-only" id="step-pos" aria-live="polite">Step 1 of 3</span>
+        <button class="btn ghost small" id="step-prev" type="button" disabled>Back</button>
+        <button class="btn small" id="step-next" type="button">Next</button>
+      </div>
     </div>
 
-    <section class="intro">
-      <div class="eyebrow">Extraction &rarr; Rules engine</div>
-      <h1>Concept sketch &rarr; structured data &rarr; compliance check</h1>
-      <p>Upload a real concept sketch or floor plan. The image is sent server-side to Claude for structured extraction,
-        then run through a configurable bylaw rules engine. Bylaw figures are placeholders &mdash;
-        see <code>config/bylaws.json</code> &mdash; and CAD/DWG output is explicitly out of scope for this phase.</p>
-      <p class="authority-note" id="authority-note"></p>
-    </section>
-
-    <nav class="stepper" id="stepper" aria-label="Pipeline steps">
-      <button class="step-btn active" type="button" data-step="1">
-        <span class="num">1</span>
-        <span class="txt"><span class="lab">Upload &amp; extract</span><span class="dsc">Image → data</span></span>
-      </button>
-      <button class="step-btn" type="button" data-step="2">
-        <span class="num">2</span>
-        <span class="txt"><span class="lab">Compliance check</span><span class="dsc">Data → pass / review</span></span>
-      </button>
-      <button class="step-btn" type="button" data-step="3">
-        <span class="num">3</span>
-        <span class="txt"><span class="lab">Draft sheet</span><span class="dsc">Review-ready output</span></span>
-      </button>
-    </nav>
-
     <section class="panel step active" id="step-1">
-      <h2><span class="sn">01</span>Upload &amp; extract</h2>
-      <label class="upload-box" id="upload-box" for="file-input">
-        <svg class="upload-ico" width="30" height="30" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-          <path d="M12 16V4m0 0L7.5 8.5M12 4l4.5 4.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
-          <path d="M4 15v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
-        </svg>
+      <div class="panel-head">
+        <h2>Upload a drawing</h2>
+        <p class="sub">Claude reads the rooms, areas and dimensions from a sketch or floor plan. The next step checks them against the bylaws.</p>
+      </div>
+      <div class="source-layout">
+        <div class="source">
+          <label class="upload-box" id="upload-box" for="file-input">
+        <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m17 8-5-5-5 5"/><path d="M12 3v12"/></svg>
         <div class="upload-cta">Drop an image, or <span class="upload-link">browse</span></div>
         <input type="file" id="file-input" accept="image/*">
-        <div class="hint">PNG or JPG of a concept sketch, massing diagram, or floor plan works best.</div>
+        <div class="hint">PNG or JPG of a concept sketch, massing diagram or floor plan</div>
         <img id="preview" class="preview" alt="">
       </label>
-      <div class="row">
-        <button class="btn" id="run-btn" disabled>Run extraction (API)</button>
-        <span class="status" id="status"></span>
-      </div>
-
-      <div class="sample-cta">
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-          <path d="M13 2 3 14h7l-1 8 10-12h-7l1-8Z" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/>
-        </svg>
-        <span class="sc-txt">No image handy, or no API credit? <b>Load a worked sample</b> and run the whole pipeline instantly.</span>
-        <button class="btn small" id="sample-btn">Load sample project ▸</button>
-      </div>
-
-      <details class="bridge" id="bridge">
-        <summary>No API credits? Use the manual Claude.ai bridge</summary>
+          <div class="row">
+            <button class="btn" id="run-btn" disabled>Run extraction</button>
+            <span class="status" id="status" role="status"></span>
+          </div>
+          <div class="alt-paths">
+            <div class="sample-cta">
+              <span class="sc-txt">No drawing to hand? Use a worked sample</span>
+              <button class="btn ghost small" id="sample-btn">Load sample</button>
+            </div>
+            <details class="bridge" id="bridge">
+        <summary><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg>No API credit? Run the prompt in claude.ai yourself</summary>
         <ol class="bridge-steps">
-          <li>Open <a href="https://claude.ai" target="_blank" rel="noopener">claude.ai</a> (uses your normal subscription — no API cost).</li>
+          <li>Open <a href="https://claude.ai" target="_blank" rel="noopener">claude.ai</a> with your normal subscription. There is no API cost.</li>
           <li>Attach the same image, then paste the prompt below and send it.
             <button class="btn ghost small" id="copy-prompt">Copy prompt</button>
             <pre class="prompt-box" id="prompt-box">Loading prompt…</pre>
@@ -126,118 +110,131 @@
           </li>
         </ol>
       </details>
+          </div>
+        </div>
 
-      <div class="results" id="results-section" hidden>
-        <h3>Extracted building data</h3>
-        <p class="sub">Read directly off the uploaded image &mdash; not looked up or pre-written.</p>
-        <div class="table-scroll"><table class="table" id="rooms-table"></table></div>
-        <div class="cards" id="info-cards"></div>
-        <p class="note" id="confidence-note"></p>
-        <button class="btn ghost" id="toggle-raw">Show raw model output</button>
-        <pre class="raw" id="raw-output" hidden></pre>
+        <div class="results" id="results-section" hidden>
+          <div class="results-head"><h3>What was read</h3><p id="results-source"></p></div>
+          <div class="facts" id="info-cards"></div>
+          <div class="rooms" id="rooms-table"></div>
+          <p class="note" id="confidence-note"></p>
+          <button class="text-btn" id="toggle-raw">Show raw model output</button>
+          <pre class="raw" id="raw-output" hidden></pre>
+        </div>
       </div>
+      <details class="fold" id="bp-fold">
+        <summary><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg><span><b>Trace the blueprint to scale</b> <span class="fold-note">Optional. Builds a measured 3D model from your own drawing</span></span></summary>
+        <div id="bp-slot"></div>
+      </details>
     </section>
 
     <section class="panel step" id="step-2">
-      <h2><span class="sn">02</span>Compliance check</h2>
-      <p class="sub">Values pre-fill from extraction where available. Setbacks, height, and parking usually need manual entry &mdash;
-        a quick sketch rarely carries precise enough dimensions for those.</p>
-      <div class="resolve-diagram">
-        <div class="resolve-head">
-          <span class="rh-title">Editable schematic <span class="resolve-tag" id="resolve-tag"></span></span>
-          <div class="viewer-toolbar">
-            <div class="tb-group" id="tbg-floor" hidden>
-              <button type="button" class="tb-btn" id="floor-btn">
-                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 8l9-4 9 4-9 4-9-4Z"/><path d="M3 13l9 4 9-4M3 17l9 4 9-4"/></svg>
-                <span>Floor: G</span>
-              </button>
-              <button type="button" class="tb-btn" id="stack-btn" hidden>
+      <div class="panel-head split">
+        <h2>Compliance</h2>
+        <div class="verdict" id="verdict" aria-live="polite"></div>
+      </div>
+
+      <div class="workspace">
+        <div class="resolve-diagram">
+          <div class="resolve-head">
+            <span class="rh-title">Compliance proposal schematic <span class="resolve-tag" id="resolve-tag"></span></span>
+            <div class="viewer-toolbar">
+              <div class="tb-group seg" id="floor-seg" role="group" aria-label="Floor" hidden></div>
+              <button type="button" class="tb-btn solo" id="stack-btn" hidden>
                 <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="5" width="16" height="5" rx="1"/><rect x="4" y="14" width="16" height="5" rx="1"/></svg>
                 <span>Stacked</span>
               </button>
-            </div>
-            <div class="tb-group">
-              <button type="button" class="tb-btn" id="interior-btn" hidden>
+              <button type="button" class="tb-btn solo" id="interior-btn" aria-label="Interior" hidden title="Show rooms">
                 <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="1"/><path d="M3 10h18M11 10v11"/></svg>
                 <span>Interior</span>
               </button>
-              <button type="button" class="tb-btn" id="skel-btn" hidden>
-                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20 12 3l8 17M4 20h16M8 12h8"/></svg>
-                <span>Skeleton</span>
-              </button>
-              <button type="button" class="tb-btn" id="spin-btn" hidden>
-                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12a9 9 0 1 1-3-6.7M21 4v4h-4"/></svg>
-                <span>Spin</span>
-              </button>
-              <button type="button" class="tb-btn" id="hand-btn" hidden title="Drag to move the view (pan)">
-                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 11V7.6a1.4 1.4 0 0 1 2.8 0V11m0-3.6a1.4 1.4 0 0 1 2.8 0V11m0-3a1.4 1.4 0 0 1 2.8 0V12.5m0-1a1.4 1.4 0 0 1 2.8 0v3.5a6 6 0 0 1-6 6h-1a6 6 0 0 1-4.6-2.2l-2.3-2.9a1.4 1.4 0 0 1 2.2-1.8L6 13"/></svg>
-                <span>Hand</span>
-              </button>
-              <button type="button" class="tb-btn" id="plan-btn" hidden title="Top-down floor plan view">
-                <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="1"/><path d="M3 9h18M3 15h18M9 3v18M15 3v18"/></svg>
-                <span>Plan</span>
-              </button>
-            </div>
-            <div class="tb-group view-toggle" id="view-toggle">
-              <button type="button" data-view="2d" class="active">2D</button>
-              <button type="button" data-view="3d">3D</button>
-              <button type="button" data-view="both">Both</button>
+              <div class="tb-group view-toggle" id="view-toggle" role="group" aria-label="View">
+                <button type="button" data-view="2d" class="active">2D</button>
+                <button type="button" data-view="3d">3D</button>
+                <button type="button" data-view="both">Both</button>
+              </div>
             </div>
           </div>
+          <div class="viewport-wrap" id="viewport-wrap">
+            <div class="viewport" id="viewport-2d" data-label="2D plan"><div id="resolve-svg"></div></div>
+            <div class="viewport" id="viewport-3d" data-label="3D view">
+              <canvas id="webgl-canvas" style="display:none;"></canvas>
+              <div class="tb-group view-tools" role="group" aria-label="3D tools">
+                <button type="button" class="tb-btn" id="plan-btn" aria-label="Plan" hidden title="Top-down floor plan view">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="1"/><path d="M3 9h18M3 15h18M9 3v18M15 3v18"/></svg>
+              </button>
+                <button type="button" class="tb-btn" id="skel-btn" aria-label="Skeleton" hidden title="Show edges only">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20 12 3l8 17M4 20h16M8 12h8"/></svg>
+              </button>
+                <button type="button" class="tb-btn" id="spin-btn" aria-label="Spin" hidden title="Rotate continuously">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12a9 9 0 1 1-3-6.7M21 4v4h-4"/></svg>
+              </button>
+                <button type="button" class="tb-btn" id="hand-btn" aria-label="Hand" hidden title="Drag to move the view (pan)">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 11V7.6a1.4 1.4 0 0 1 2.8 0V11m0-3.6a1.4 1.4 0 0 1 2.8 0V11m0-3a1.4 1.4 0 0 1 2.8 0V12.5m0-1a1.4 1.4 0 0 1 2.8 0v3.5a6 6 0 0 1-6 6h-1a6 6 0 0 1-4.6-2.2l-2.3-2.9a1.4 1.4 0 0 1 2.2-1.8L6 13"/></svg>
+              </button>
+              </div>
+            </div>
+          </div>
+          <div class="room-legend" id="room-legend" hidden></div>
+          <p class="resolve-hint" id="resolve-hint"></p>
         </div>
-        <div class="viewport-wrap" id="viewport-wrap">
-          <div class="viewport" id="viewport-2d" data-label="2D plan"><div id="resolve-svg"></div></div>
-          <div class="viewport" id="viewport-3d" data-label="3D view"><canvas id="webgl-canvas" style="display:none;"></canvas></div>
+
+        <div class="inspector" aria-label="Planning inputs">
+          <fieldset><legend>Plot</legend>
+            <label>Width (m)<input type="number" id="in-plotw" placeholder="30"></label>
+            <label>Depth (m)<input type="number" id="in-plotd" placeholder="40"></label>
+            <label>Area (m²)<input type="number" id="in-plot" placeholder="1200"></label>
+            <label>Road width (m)<input type="number" id="in-road" placeholder="12"></label>
+          </fieldset>
+          <fieldset class="three"><legend>Setbacks (m)</legend>
+            <label>Front<input type="number" id="in-front" placeholder="Add"><small class="fh" data-for="front"></small></label>
+            <label>Rear<input type="number" id="in-rear" placeholder="Add"><small class="fh" data-for="rear"></small></label>
+            <label>Side<input type="number" id="in-side" placeholder="Add"><small class="fh" data-for="side"></small></label>
+          </fieldset>
+          <fieldset><legend>Building</legend>
+            <label>Footprint (m²)<input type="number" id="in-footprint" placeholder="Add"><small class="fh" data-for="coverage"></small></label>
+            <label>Floors<input type="number" id="in-floors" placeholder="Add"><small class="fh" data-for="fsi"></small></label>
+            <label>Height (m)<input type="number" id="in-height" placeholder="Add"><small class="fh" data-for="height"></small></label>
+            <label>Units<input type="number" id="in-units" placeholder="Add"></label>
+            <label>Parking (ECS)<input type="number" id="in-parking" placeholder="Add"><small class="fh" data-for="parking"></small></label>
+          </fieldset>
         </div>
-        <div class="room-legend" id="room-legend" hidden></div>
-        <p class="resolve-hint" id="resolve-hint"></p>
       </div>
 
-      <div class="form-grid">
-        <label>Plot width (m)<input type="number" id="in-plotw" placeholder="e.g. 30"></label>
-        <label>Plot depth (m)<input type="number" id="in-plotd" placeholder="e.g. 40"></label>
-        <label>Plot area (sq.m)<input type="number" id="in-plot" placeholder="e.g. 1200"></label>
-        <label>Floors<input type="number" id="in-floors" placeholder="e.g. 8"></label>
-        <label>Footprint (sq.m)<input type="number" id="in-footprint" placeholder="from extraction"></label>
-        <label>Unit count<input type="number" id="in-units" placeholder="from extraction"></label>
-        <label>Front setback (m)<input type="number" id="in-front" placeholder="manual"></label>
-        <label>Rear setback (m)<input type="number" id="in-rear" placeholder="manual"></label>
-        <label>Side setback (m)<input type="number" id="in-side" placeholder="manual"></label>
-        <label>Height (m)<input type="number" id="in-height" placeholder="manual"></label>
-        <label>Abutting road width (m)<input type="number" id="in-road" placeholder="e.g. 12"></label>
-        <label>Parking provided (ECS)<input type="number" id="in-parking" placeholder="manual"></label>
+      <div class="findings">
+        <div class="tabs-row">
+          <div class="tabs" role="tablist" aria-label="Results">
+            <button type="button" role="tab" id="tab-checks" aria-controls="pane-checks" aria-selected="true">Checks <span class="count" id="count-checks"></span></button>
+            <button type="button" role="tab" id="tab-rooms" aria-controls="pane-rooms" aria-selected="false" tabindex="-1">Rooms <span class="count" id="count-rooms"></span></button>
+          </div>
+          <span class="status" id="comply-status" role="status"></span>
+          <button class="text-btn" id="comply-btn">Re-check</button>
+        </div>
+        <div id="pane-checks" role="tabpanel" aria-labelledby="tab-checks">
+          <div class="table-scroll"><table class="table wide" id="compliance-table"></table></div>
+        </div>
+        <div id="pane-rooms" role="tabpanel" aria-labelledby="tab-rooms" hidden><div id="room-checks"></div></div>
+        <p class="authority-note"><span id="authority-note"></span> Limits are set in <code>config/bylaws.json</code>.</p>
       </div>
-
-      <div class="row" style="margin-bottom:10px;">
-        <button class="btn" id="comply-btn">Re-check compliance</button>
-        <span class="status" id="comply-status"></span>
-      </div>
-      <div class="table-scroll"><table class="table wide" id="compliance-table"></table></div>
-      <div id="room-checks"></div>
     </section>
 
     <section class="panel step" id="step-3">
-      <h2><span class="sn">03</span>Draft submission sheet</h2>
-      <p class="sub">Assembles the extracted + confirmed data into a draft submission sheet &mdash; title block, key plan, area statement,
-        compliance table, and open items. A <b>draft for architect review</b>, not a certified statutory drawing set.</p>
-      <div class="form-grid">
-        <label>Project name<input type="text" id="meta-project" placeholder="e.g. Meridian Residences"></label>
-        <label>Sheet no.<input type="text" id="meta-sheet" placeholder="e.g. A-101"></label>
-        <label>Prepared by<input type="text" id="meta-by" placeholder="e.g. DFI"></label>
+      <div class="panel-head">
+        <h2>Draft sheet</h2>
+        <p class="sub">A draft for architect review, not a certified drawing set. There is no CAD or DWG output in this phase.</p>
       </div>
-      <div class="row">
-        <button class="btn" id="gen-sheet-btn">Generate draft sheet</button>
-        <button class="btn ghost" id="print-sheet-btn" hidden>Print / Save as PDF</button>
-        <span class="status" id="sheet-status"></span>
+      <div class="sheet-layout">
+        <div class="sheet-side">
+          <label>Project name<input type="text" id="meta-project" placeholder="e.g. Meridian Residences"></label>
+          <label>Sheet no.<input type="text" id="meta-sheet" placeholder="A-101"></label>
+          <label>Prepared by<input type="text" id="meta-by" placeholder="e.g. DFI"></label>
+          <button class="btn" id="print-sheet-btn" hidden>Print or save as PDF</button>
+          <button class="text-btn" id="gen-sheet-btn">Refresh sheet</button>
+          <span class="status" id="sheet-status" role="status"></span>
+        </div>
+        <div id="sheet-wrap"></div>
       </div>
-      <div id="sheet-wrap"></div>
     </section>
-
-    <div class="step-controls">
-      <button class="btn ghost" id="step-prev" type="button" disabled>&larr; Back</button>
-      <span class="step-pos" id="step-pos">Step 1 of 3</span>
-      <button class="btn" id="step-next" type="button">Next &rarr;</button>
-    </div>
     </div>
   </div>
 
@@ -251,15 +248,15 @@
       <div class="np-methods">
         <button type="button" class="np-method" data-method="sample">
           <span class="npm-t">Load worked sample</span>
-          <span class="npm-d">A dimensioned G+1 row house — see the whole flow instantly</span>
+          <span class="npm-d">A dimensioned G+1 row house, ready to check</span>
         </button>
         <button type="button" class="np-method" data-method="upload">
           <span class="npm-t">Upload a drawing</span>
-          <span class="npm-d">Run a real sketch or floor plan through extraction (API)</span>
+          <span class="npm-d">Claude reads a sketch or floor plan</span>
         </button>
         <button type="button" class="np-method" data-method="paste">
           <span class="npm-t">Paste claude.ai output</span>
-          <span class="npm-d">No API credit — bring a reply from claude.ai</span>
+          <span class="npm-d">No API credit needed, bring a reply from claude.ai</span>
         </button>
       </div>
       <div class="modal-actions">
@@ -269,9 +266,9 @@
   </div>
   <div class="auth-view" id="auth-view" hidden>
     <div class="auth-card">
-      <div class="auth-brand"><b>DFI</b> &middot; Compliance Check</div>
+      <div class="brand"><b>DFI</b> Compliance check</div>
       <h1 id="auth-title">Sign in</h1>
-      <p class="auth-sub" id="auth-sub">Access your compliance projects.</p>
+      <p class="auth-sub" id="auth-sub">Check floor plans against UDCPR and keep each project</p>
 
       <button type="button" class="google-btn" id="google-btn">
         <svg viewBox="0 0 18 18" width="18" height="18" aria-hidden="true">
@@ -302,22 +299,22 @@
         <button type="button" class="auth-link" id="auth-toggle">Create an account</button>
       </div>
       <div class="auth-demo">
-        <button type="button" class="btn small ghost" id="demo-btn">Explore the demo — no sign-up ▸</button>
-        <span class="auth-demo-note">Loads a sample G+1 project so you can try the compliance check &amp; 3D view instantly.</span>
+        <button type="button" class="btn ghost" id="demo-btn">Explore the demo</button>
+        <span class="auth-demo-note">Opens a sample row house, no account needed</span>
       </div>
     </div>
-    <div class="auth-note">Prototype auth &middot; passwords are scrypt-hashed and sessions use httpOnly cookies. Local feasibility build — put behind HTTPS for real use.</div>
+    <div class="auth-note">Feasibility prototype. Passwords are stored hashed.</div>
   </div>
   <div class="modal-backdrop" id="mcp-modal" hidden>
     <div class="modal mcp-modal" role="dialog" aria-modal="true" aria-labelledby="mcp-title">
       <div class="mcp-head">
         <h3 id="mcp-title">MCP integrations</h3>
-        <button type="button" class="mcp-x" id="mcp-close" aria-label="Close">&times;</button>
+        <button type="button" class="mcp-x" id="mcp-close" aria-label="Close"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
       </div>
-      <p class="mcp-sub">Connect this app to external <b>MCP servers</b> and call their tools. Stdio servers spawn a local command — only add servers you trust.</p>
+      <p class="mcp-sub">Connect this app to external <b>MCP servers</b> and call their tools. Stdio servers run a command on the host, so only add servers you trust.</p>
       <div class="mcp-list" id="mcp-list"></div>
       <details class="mcp-add" id="mcp-add">
-        <summary>+ Add MCP server</summary>
+        <summary>Add MCP server</summary>
         <label class="mcp-field">Name<input type="text" id="mcp-name" placeholder="e.g. DFI Compliance" autocomplete="off"></label>
         <label class="mcp-field">Command<input type="text" id="mcp-command" placeholder="node" autocomplete="off"></label>
         <label class="mcp-field">Arguments <span class="mcp-hint-inline">(space-separated)</span><input type="text" id="mcp-args" placeholder="/path/to/server.js" autocomplete="off"></label>
@@ -325,7 +322,7 @@
           <span class="status" id="mcp-add-status"></span>
           <button type="button" class="btn" id="mcp-connect">Connect</button>
         </div>
-        <div class="mcp-hint">Try DFI's own server: command <code>node</code>, args <code>/Users/kshitij/Desktop/DFI/dfi-compliance-check/server/mcp.js</code></div>
+        <div class="mcp-hint">To try DFI's own server, use the command <code>node</code> with the full path to <code>server/mcp.js</code> in this project.</div>
       </details>
     </div>
   </div>
@@ -333,11 +330,15 @@
   <script type="importmap">
   { "imports": { "three": "/three/build/three.module.js", "three/addons/": "/three/examples/jsm/" } }
   </script>
+  <link rel="stylesheet" href="/blueprint.css">
+  <script src="/interior.js"></script>
+  <script src="/blueprint-geometry.js"></script>
+  <script src="/blueprint.js"></script>
+  <script src="/app.js"></script>
   <script type="module">
     import '/webgl3d.js';
     var cv = document.getElementById('webgl-canvas');
     if (cv && window.DFI3D) window.DFI3D.mount(cv);
   </script>
-  <script src="/app.js"></script>
 </body>
 </html>

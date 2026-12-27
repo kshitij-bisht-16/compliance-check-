@@ -21,7 +21,42 @@ accounts, and real DWG/RVT output are explicitly out of scope for this phase.
 | Draft sheet | `public/app.js` (`buildSheetHTML`) | Assembles extracted + confirmed data into a printable/PDF **draft submission sheet** — title block, schematic key plan, area statement, compliance table, open items, and schematic elevation + section (indicative massing from floors/height). Marked "DRAFT · NOT FOR SUBMISSION"; **not** a certified statutory set |
 | Test harness | `test-sketches/` | Batch-test extraction against real images, log extracted vs. ground-truth, measure accuracy (see its own README) |
 
-## Setup
+## Blueprint model (technical tracing workflow)
+
+Step 1 now includes a separate **Blueprint model** workspace. Upload a PNG/JPG,
+enter a known distance (metres, millimetres or feet), choose **Calibrate**, and
+click the two endpoints of that dimension. Trace wall **centre lines** using two
+clicks per wall. Supply measured wall thickness and height; select a wall and
+drag its endpoints to correct the overlay. **Door** and **Window** tools place
+openings using two clicks along an existing wall. Select each opening to enter
+its width, sill/bottom height and opening height. Check the review box for each
+element after comparing it with the source drawing.
+
+**Use AI traces** imports normalized, image-aligned candidates from a new
+extraction (API or pasted JSON). Old extractions remain usable but have no trace
+candidates. AI candidates are always unreviewed; missing dimensions remain null.
+The editor never infers walls from room areas or substitutes a room treemap.
+
+**Generate technical 3D** requires calibration, valid dimensions and reviewed
+elements. It builds measured walls with real opening voids, orthographic
+isometric/plan/front views, optional centre-line dimension labels, selectable
+walls and a horizontal clipping plane. Changing any trace
+hides the old model until it is regenerated. The source model is independent of
+the Step 2 **Compliance proposal schematic** and its setback edits.
+
+Trace data is saved in the project's `blueprint` JSON field, included in project
+duplication/export, and can also be exported separately in guest mode. Undo
+restores the previous geometry state. Uploading another image starts new traces.
+
+This first milestone supports **one floor per source image**. It does not certify
+automatic image reconstruction, correct perspective/skew, model structural
+joints, derive roofs/stairs/slabs, or resolve conflicting drawing dimensions.
+Heights must come from sections/elevations or user measurements. The legacy
+compliance sheet still describes the proposal schematic, not the traced model.
+
+Geometry regression checks: `node --test test-sketches/blueprint-geometry.test.js`.
+
+## Running locally
 
 ```bash
 cd dfi-compliance-check

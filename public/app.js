@@ -50,7 +50,7 @@
   var themeToggle = document.getElementById('theme-toggle');
   function syncThemeLabel() {
     var isDark = document.documentElement.getAttribute('data-theme') === 'dark';
-    themeToggle.textContent = isDark ? 'Light' : 'Dark';
+    themeToggle.textContent = isDark ? 'Light theme' : 'Dark theme';
   }
   themeToggle.addEventListener('click', function () {
     var next = document.documentElement.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
@@ -71,8 +71,8 @@
     if (!toastHost) return;
     var el = document.createElement('div');
     el.className = 'toast' + (type ? ' ' + type : '');
-    var mark = type === 'ok' ? '✓' : type === 'err' ? '!' : '›';
-    el.innerHTML = '<span class="ti">' + mark + '</span><span>' + escapeHtml(msg) + '</span>';
+    var mark = type === 'ok' ? '<path d="M20 6 9 17l-5-5"/>' : type === 'err' ? '<circle cx="12" cy="12" r="10"/><path d="M12 8v4M12 16h.01"/>' : '<path d="m9 18 6-6-6-6"/>';
+    el.innerHTML = '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true">' + mark + '</svg><span>' + escapeHtml(msg) + '</span>';
     toastHost.appendChild(el);
     requestAnimationFrame(function () { el.classList.add('show'); });
     setTimeout(function () {
@@ -131,9 +131,9 @@
     var d = sampleProject();
     rawOutput.textContent = JSON.stringify(d, null, 2);
     renderExtraction(d);
-    if (metaProject && !metaProject.value) metaProject.value = 'Sample · G+1 Row House';
-    setStatus('Sample project loaded.', false);
-    toast('Sample loaded — continue to Compliance check', 'ok');
+    if (metaProject && !metaProject.value) metaProject.value = 'Sample G+1 row house';
+    setStatus('', false);
+    if (!window.__guestMode) toast('Sample loaded', 'ok');
     refreshSteps();
   });
 
@@ -148,7 +148,7 @@
   var stepDone = { 1: false, 2: false, 3: false };
 
   // Reflect real progress (not just position): a green tick on completed steps,
-  // and a gentle pulse on "Next" once the current step has produced its output.
+  // and an accented "Next" once the current step has produced its output.
   function refreshSteps() {
     stepBtns.forEach(function (b, i) { b.classList.toggle('complete', !!stepDone[i + 1]); });
     var ready = !!stepDone[currentStep] && currentStep < totalSteps;
@@ -167,13 +167,13 @@
     });
     stepPrev.disabled = currentStep === 1;
     stepNext.disabled = currentStep === totalSteps;
-    stepNext.textContent = currentStep === totalSteps ? 'Done' : 'Next →';
+    stepNext.textContent = ['Next: compliance', 'Next: draft sheet', 'Done'][currentStep - 1];
     stepPos.textContent = 'Step ' + currentStep + ' of ' + totalSteps;
     if (currentStep === 2 && typeof renderDiagram === 'function') renderDiagram();
+    if (currentStep === 3 && typeof refreshSheet === 'function') refreshSheet();
     refreshSteps();
     if (!(opts && opts.silent)) {
-      var top = document.getElementById('stepper');
-      if (top && top.getBoundingClientRect().top < 0) top.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      window.scrollTo(0, 0);
     }
   }
 
@@ -187,7 +187,7 @@
   fetch('/api/bylaw-config')
     .then(function (r) { return r.json(); })
     .then(function (cfg) {
-      authorityNote.textContent = 'Bylaw source: ' + cfg.authority;
+      authorityNote.textContent = cfg.authority;
     })
     .catch(function () {});
 
@@ -203,7 +203,7 @@
   copyPromptBtn.addEventListener('click', function () {
     if (!extractionPrompt) return;
     navigator.clipboard.writeText(extractionPrompt).then(function () {
-      copyPromptBtn.textContent = 'Copied ✓';
+      copyPromptBtn.textContent = 'Copied';
       setTimeout(function () { copyPromptBtn.textContent = 'Copy prompt'; }, 1500);
     });
   });
@@ -226,7 +226,7 @@
           rawOutput.style.display = 'block';
           rawOutput.hidden = false;
           rawToggle.textContent = 'Hide raw model output';
-          roomsTable.innerHTML = '<tr><td>Pasted text was not valid JSON.</td></tr>';
+          roomsTable.innerHTML = '<p class="note">The pasted text was not valid JSON</p>';
           infoCards.innerHTML = '';
           confidenceNote.textContent = '';
           return;
@@ -243,7 +243,17 @@
     selectedFile = file;
     var reader = new FileReader();
     reader.onload = function () {
+      if (selectedFile !== file) return;
       uploadedImage = reader.result;
+      window.BlueprintEditor.load(uploadedImage);
+      // Results from the previous drawing must never appear to describe this one.
+      lastExtraction = null; massingBlocks = null; lastComplianceSummary = null;
+      resultsSection.hidden = true; rawOutput.textContent = '';
+      lastChecks = []; complianceTable.innerHTML = ''; renderRoomChecks([]); renderVerdict(); renderFieldHints();
+      sheetWrap.innerHTML = ''; printSheetBtn.hidden = true;
+      Object.keys(inputs).forEach(function (k) { inputs[k].value = ''; });
+      markStep(1, false); markStep(2, false); markStep(3, false);
+      renderDiagram();
       preview.src = reader.result;
       preview.style.display = 'block';
       uploadBox.classList.add('has-file');
@@ -269,11 +279,13 @@
     setStatus('Sending image to Claude for extraction…', false);
 
     var formData = new FormData();
+    var requestFile = selectedFile;
     formData.append('image', selectedFile);
 
     fetch('/api/extract', { method: 'POST', body: formData })
       .then(function (res) { return res.json().then(function (body) { return { ok: res.ok, body: body }; }); })
       .then(function (result) {
+        if (selectedFile !== requestFile) return;
         runBtn.disabled = false;
         if (!result.ok) {
           setStatus(result.body.error || 'Extraction failed.', true);
@@ -287,7 +299,7 @@
           rawOutput.style.display = 'block';
           rawOutput.hidden = false;
           rawToggle.textContent = 'Hide raw model output';
-          roomsTable.innerHTML = '<tr><td>Could not parse structured data this time.</td></tr>';
+          roomsTable.innerHTML = '<p class="note">Could not read structured data this time</p>';
           infoCards.innerHTML = '';
           confidenceNote.textContent = '';
           return;
@@ -296,6 +308,7 @@
         setStatus('Done.', false);
       })
       .catch(function (err) {
+        if (selectedFile !== requestFile) return;
         runBtn.disabled = false;
         setStatus('Request failed: ' + err.message, true);
       });
@@ -304,40 +317,42 @@
   // Shimmer placeholder while the model call is in flight.
   function showExtractionLoading() {
     resultsSection.hidden = false;
-    roomsTable.innerHTML = '<tbody><tr><td><div class="skeleton-block"><div class="sk"></div><div class="sk"></div><div class="sk"></div><div class="sk"></div></div></td></tr></tbody>';
+    roomsTable.innerHTML = '<div class="skeleton-block"><div class="sk"></div><div class="sk"></div><div class="sk"></div><div class="sk"></div></div>';
     infoCards.innerHTML = '<div class="skeleton-block" style="flex:1"><div class="sk wide"></div></div><div class="skeleton-block" style="flex:1"><div class="sk wide"></div></div><div class="skeleton-block" style="flex:1"><div class="sk wide"></div></div>';
     confidenceNote.textContent = '';
   }
 
   function renderExtraction(d) {
     lastExtraction = d;
+    window.BlueprintEditor.setCandidates(d);
     massingBlocks = Array.isArray(d.massing_blocks) && d.massing_blocks.length ? d.massing_blocks : null;
     resultsSection.hidden = false;
-    var rows = (d.rooms || [])
-      .map(function (r) {
-        return (
-          '<tr><td>' + escapeHtml(r.label || '—') + '</td><td class="num">' +
-          (r.approx_area_sqm != null ? r.approx_area_sqm + ' sq.m' : '—') + '</td></tr>'
-        );
-      })
-      .join('');
-    roomsTable.innerHTML =
-      '<thead><tr><th>Room / space</th><th class="num">Approx. area</th></tr></thead><tbody>' +
-      (rows || '<tr><td colspan="2">No individual rooms identified.</td></tr>') +
-      '</tbody>';
+    // Say where the figures came from: the worked sample was never read from a drawing.
+    document.getElementById('results-source').textContent = /^Sample project/.test(d.confidence_notes || '')
+      ? 'Worked sample, not read from a drawing'
+      : 'Read from the drawing by Claude, so check it before relying on it';
+    var floors = {};
+    (d.rooms || []).forEach(function (r) { (floors[r.level || 0] || (floors[r.level || 0] = [])).push(r); });
+    var levels = Object.keys(floors).map(Number).sort(function (a, b) { return a - b; });
+    roomsTable.innerHTML = levels.map(function (lv) {
+      var list = floors[lv], total = list.reduce(function (t, r) { return t + (Number(r.approx_area_sqm) || 0); }, 0);
+      return '<table class="table"><thead><tr><th>' + (levels.length > 1 ? floorName(lv) : 'Rooms') + '</th><th class="num">' + round1(total) + ' m²</th></tr></thead><tbody>' +
+        list.map(function (r) { return '<tr><td>' + escapeHtml(r.label || '—') + '</td><td class="num">' + (r.approx_area_sqm != null ? r.approx_area_sqm + ' m²' : '—') + '</td></tr>'; }).join('') + '</tbody></table>';
+    }).join('') || '<p class="note">No individual rooms identified</p>';
 
     var dimBadge = d.dimensions_present === false
-      ? '<span class="dim-badge unscaled">Unscaled — areas unreliable</span>'
+      ? '<div class="v unscaled">Not dimensioned, areas unreliable</div>'
       : d.dimensions_present === true
-        ? '<span class="dim-badge scaled">Dimensioned</span>'
+        ? '<div class="v scaled">Dimensioned</div>'
         : '';
     infoCards.innerHTML =
-      infoCard('Typology guess', d.typology_guess) +
-      infoCard('Footprint estimate', d.total_footprint_sqm_estimate != null ? d.total_footprint_sqm_estimate + ' sq.m' : '—') +
-      infoCard('Units estimate', d.unit_count_estimate != null ? d.unit_count_estimate : '—') +
-      (dimBadge ? '<div class="card">' + dimBadge + '</div>' : '');
+      infoCard('Building type', d.typology_guess) +
+      infoCard('Footprint', d.total_footprint_sqm_estimate != null ? d.total_footprint_sqm_estimate + ' m²' : '—') +
+      infoCard('Units', d.unit_count_estimate != null ? d.unit_count_estimate : '—') +
+      (dimBadge ? '<div class="card"><div class="k">Scale</div>' + dimBadge + '</div>' : '');
 
-    confidenceNote.textContent = d.confidence_notes || '';
+    // The heading already says this is the sample, so its note is not repeated.
+    confidenceNote.textContent = /^Sample project/.test(d.confidence_notes || '') ? '' : d.confidence_notes || '';
 
     // Pre-fill everything the extraction actually read — including the values the
     // compliance check hinges on (setbacks, plot, height), when the drawing gave them.
@@ -453,29 +468,25 @@
 
   var currentFloor = 0;
   var stackFloors = false; // in "All" view: stack storeys vertically vs. lay them side by side
-  var floorBtn = document.getElementById('floor-btn');
+  var floorSeg = document.getElementById('floor-seg');
   var stackBtn = document.getElementById('stack-btn');
-  var floorGroup = document.getElementById('tbg-floor');
   stackBtn.addEventListener('click', function () {
     stackFloors = !stackFloors;
     stackBtn.classList.toggle('active', stackFloors);
     renderDiagram();
   });
-  function setFloorLabel(txt) { var s = floorBtn.querySelector('span'); if (s) s.textContent = txt; else floorBtn.textContent = txt; }
-  // Hide a toolbar group whose every button is hidden (avoids empty bordered pills).
-  function refreshToolbarGroups() {
-    Array.prototype.forEach.call(document.querySelectorAll('.viewer-toolbar .tb-group:not(.view-toggle)'), function (g) {
-      var btns = g.querySelectorAll('.tb-btn');
-      var allHidden = Array.prototype.every.call(btns, function (b) { return b.hidden; });
-      g.hidden = allHidden;
-    });
+  function renderFloors(levels, show) {
+    floorSeg.hidden = !show;
+    if (!show) return;
+    floorSeg.innerHTML = levels.concat(['all']).map(function (l) {
+      return '<button type="button" class="tb-btn' + (l === currentFloor ? ' active' : '') + '" data-floor="' + l + '" aria-pressed="' + (l === currentFloor) + '" aria-label="' + (l === 'all' ? 'All floors' : floorName(l)) + '">' + floorLabel(l) + '</button>';
+    }).join('');
   }
-  floorBtn.addEventListener('click', function () {
-    var seq = roomLevels().concat(['all']); // …G, 1F, …, All
-    var i = seq.indexOf(currentFloor);
-    currentFloor = seq[(i + 1) % seq.length];
-    setFloorLabel('Floor: ' + floorLabel(currentFloor));
+  floorSeg.addEventListener('click', function (e) {
+    var b = e.target.closest('[data-floor]'); if (!b) return;
+    var v = b.getAttribute('data-floor'); currentFloor = v === 'all' ? v : Number(v);
     renderDiagram();
+    var again = floorSeg.querySelector('[data-floor="' + v + '"]'); if (again) again.focus();
   });
 
   function roomList() {
@@ -502,7 +513,7 @@
     return Object.keys(set).map(Number).sort(function (a, b) { return a - b; });
   }
   function floorLabel(l) { return l === 'all' ? 'All' : (l === 0 ? 'G' : l + 'F'); }
-  function floorName(l) { return l === 0 ? 'Ground Floor' : (l === 1 ? 'First Floor' : l + 'th Floor'); }
+  function floorName(l) { return l === 0 ? 'Ground floor' : (l === 1 ? 'First floor' : 'Floor ' + l); }
 
   function renderDiagram() {
     var wants2D = viewMode === '2d' || viewMode === 'both';
@@ -516,7 +527,6 @@
     if (!canInterior && showInterior) { showInterior = false; interiorBtn.classList.remove('active'); }
     var levels = roomLevels();
     // Floor switcher for any multi-floor interior (2D or 3D): G / 1F / All.
-    floorBtn.hidden = !(canInterior && showInterior && levels.length > 1);
     // Stack toggle only matters when several floors are shown together ("All").
     stackBtn.hidden = !(canInterior && showInterior && levels.length > 1 && currentFloor === 'all');
     stackBtn.classList.toggle('active', stackFloors);
@@ -525,9 +535,8 @@
     handBtn.hidden = !wants3D || !(window.DFI3D && window.DFI3D.ready);
     handBtn.classList.toggle('active', pan3d);
     if (planBtn) planBtn.hidden = !wants3D || !(window.DFI3D && window.DFI3D.ready);
-    refreshToolbarGroups();
     if (currentFloor !== 'all' && levels.indexOf(currentFloor) < 0) currentFloor = levels[0] || 0;
-    setFloorLabel('Floor: ' + floorLabel(currentFloor));
+    renderFloors(levels, canInterior && showInterior && levels.length > 1);
     // Visibility: renderDiagram owns the 2D pane; draw3D owns the canvas.
     resolveSvg.style.display = wants2D ? '' : 'none';
     if (!wants3D && webglCanvas) webglCanvas.style.display = 'none';
@@ -537,7 +546,9 @@
     if (wants3D) draw3D();
     if (viewMode === 'both') {
       resolveTag.textContent = '· 2D + 3D';
-      resolveHint.textContent = 'Left: editable 2D plan · Right: shaded 3D — drag the plan edges to edit, drag the 3D to orbit.';
+      resolveHint.textContent = showInterior
+        ? 'Drag the 3D view to orbit it. Doors, windows and furniture are representative, not read from the drawing.'
+        : 'Drag a building edge in the plan to change its setback. Drag the 3D view to orbit it.' + (roomPolys() ? ' Windows, doors and the gate are representative.' : '');
     }
   }
 
@@ -546,7 +557,8 @@
   var LEGEND_NAMES = { bed: 'Bedroom', dining: 'Dining', living: 'Living / Hall', kitchen: 'Kitchen', bath: 'Bath / WC', parking: 'Parking', balcony: 'Balcony / Terrace', stair: 'Stair', puja: 'Puja', store: 'Store / Dress', passage: 'Passage / Entry', room: 'Other' };
   function renderLegend() {
     if (!legendEl) return;
-    if (!showInterior) { legendEl.hidden = true; legendEl.innerHTML = ''; return; }
+    // The colours key the 2D plan; the 3D view shows real floor finishes instead.
+    if (!showInterior || viewMode === '3d') { legendEl.hidden = true; legendEl.innerHTML = ''; return; }
     var src = roomPolys() || roomList();
     var seen = {}, items = [];
     src.forEach(function (r) { var st = roomStyle(r.label); if (!seen[st.cat]) { seen[st.cat] = 1; items.push(st); } });
@@ -626,39 +638,75 @@
       .then(function (result) {
         renderCompliance(result);
         var fails = (result.checks || []).filter(function (c) { return c.status === 'fail'; }).length;
-        complyStatus.textContent = fails ? fails + ' to resolve' : 'All clear';
-        complyStatus.className = 'status' + (fails ? ' err' : '');
-        if (manual) toast(fails ? fails + ' check' + (fails > 1 ? 's' : '') + ' to resolve' : 'All checks pass', fails ? 'err' : 'ok');
+        complyStatus.textContent = ''; complyStatus.className = 'status';
+        if (manual) toast(fails ? fails + ' check' + (fails > 1 ? 's' : '') + ' to review' : 'All checks pass', fails ? 'err' : 'ok');
       })
       .catch(function (err) {
         complianceTable.innerHTML = '<tr><td>Request failed: ' + escapeHtml(err.message) + '</td></tr>';
       });
   }
 
+  function statusDot(status, missing) {
+    var pass = status === 'pass', fail = status === 'fail';
+    return '<span class="st-dot ' + (pass ? 'pass' : fail ? 'fail' : 'needs') + '">' + (pass ? 'Pass' : fail ? 'Review' : missing) + '</span>';
+  }
+  var verdictEl = document.getElementById('verdict');
+  function renderVerdict() {
+    var n = { fail: 0, insufficient_data: 0, pass: 0 }; lastChecks.forEach(function (c) { n[c.status]++; });
+    document.getElementById('count-checks').textContent = lastChecks.length || '';
+    verdictEl.innerHTML = !lastChecks.length ? '' :
+      (n.fail ? '<span class="st-dot fail">' + n.fail + ' to review</span>' : '') +
+      (n.insufficient_data ? '<span class="st-dot needs">' + n.insufficient_data + (n.insufficient_data > 1 ? ' need' : ' needs') + ' data</span>' : '') +
+      '<span class="st-dot pass">' + n.pass + ' pass</span>';
+  }
+  // The rule each number is held to, right under the field that changes it.
+  function renderFieldHints() {
+    var by = {};
+    lastChecks.forEach(function (c) {
+      var p = c.parameter, lim = c.permissible, k = /^front/i.test(p) ? 'front' : /^rear/i.test(p) ? 'rear' : /^side/i.test(p) ? 'side' : /^height/i.test(p) ? 'height' : /^parking/i.test(p) ? 'parking' : /^fsi/i.test(p) ? 'fsi' : /^ground/i.test(p) ? 'coverage' : null;
+      if (!k || lim == null || lim === '—') return;
+      by[k] = { bad: c.status === 'fail', text: k === 'fsi' ? (c.proposed != null ? 'FSI ' + c.proposed + ', ' : 'FSI ') + 'max ' + lim : k === 'coverage' ? (c.proposed != null ? 'Cover ' + Math.round(c.proposed) + '%, ' : '') + 'max ' + lim + '%' : (k === 'height' ? 'Max ' : 'Min ') + lim };
+    });
+    Array.prototype.forEach.call(document.querySelectorAll('.fh'), function (el) {
+      var h = by[el.getAttribute('data-for')]; el.textContent = h ? h.text : ''; el.classList.toggle('bad', !!(h && h.bad));
+    });
+  }
+  // Checks and rooms share one place under the drawing.
+  var tabs = [document.getElementById('tab-checks'), document.getElementById('tab-rooms')];
+  function pickTab(t, focus) {
+    tabs.forEach(function (b) { var on = b === t; b.setAttribute('aria-selected', String(on)); b.tabIndex = on ? 0 : -1; document.getElementById(b.getAttribute('aria-controls')).hidden = !on; });
+    if (focus) t.focus();
+  }
+  tabs.forEach(function (b, i) {
+    b.addEventListener('click', function () { pickTab(b); });
+    b.addEventListener('keydown', function (e) { if ((e.key === 'ArrowRight' || e.key === 'ArrowLeft') && !tabs[1 - i].hidden) { e.preventDefault(); pickTab(tabs[1 - i], true); } });
+  });
   var roomChecksEl = document.getElementById('room-checks');
   function renderCompliance(result) {
     lastChecks = result.checks || [];
-    var rows = lastChecks
+    // What needs attention comes first.
+    var rank = { fail: 0, insufficient_data: 1, pass: 2 };
+    var rows = lastChecks.slice().sort(function (a, b) { return rank[a.status] - rank[b.status]; })
       .map(function (c) {
         var rowClass = c.status === 'pass' ? 'row-pass' : c.status === 'fail' ? 'row-fail' : 'row-insufficient';
-        var statusText = c.status === 'pass' ? '✓ Pass' : c.status === 'fail' ? '✗ Review' : '— Needs data';
+        var statusText = statusDot(c.status, 'Needs data');
         var permissible = c.permissible != null ? c.permissible : '—';
         var proposed = c.proposed != null ? c.proposed : '—';
-        var sev = c.severity === 'advisory' ? '<span class="sev advisory">advisory</span>' : '';
+        var sev = c.severity === 'advisory' ? '<span class="sev">Advisory</span>' : '';
         var clause = c.clause ? '<div class="clause">' + escapeHtml(c.clause) + '</div>' : '';
-        var reason = (c.status !== 'pass' && c.reason) ? '<div class="reason">' + escapeHtml(c.reason) + '</div>' : '';
+        var reason = (c.status !== 'pass' && c.reason) ? escapeHtml(c.reason) : '';
         return (
-          '<tr class="' + rowClass + '"><td><span class="param-name">' + escapeHtml(c.parameter) + '</span> ' + sev + clause + reason + '</td><td class="num">' +
-          escapeHtml(String(permissible)) + '</td><td class="num">' + escapeHtml(String(proposed)) +
+          '<tr class="' + rowClass + '"><td><span class="param-name">' + escapeHtml(c.parameter) + '</span> ' + sev + clause + '</td><td class="why">' + reason + '</td><td class="num limit">' +
+          escapeHtml(String(permissible)) + '</td><td class="num proposed">' + escapeHtml(String(proposed)) +
           '</td><td class="status">' + statusText + '</td></tr>'
         );
       })
       .join('');
     var road = result.derived && result.derived.road_width_m;
-    var cap = '<caption class="tbl-cap">Checked against ' + escapeHtml(result.authority || 'bylaw config') +
-      (road ? ' · abutting road ' + road + ' m' : '') + '</caption>';
+    var cap = '<caption class="tbl-cap">Checked against ' + escapeHtml(String(result.authority || 'bylaw config').split(' — ')[0]) +
+      (road ? ', abutting road ' + road + ' m' : '') + '</caption>';
     complianceTable.innerHTML = cap +
-      '<thead><tr><th>Parameter</th><th class="num">Permissible</th><th class="num">Proposed</th><th>Status</th></tr></thead><tbody>' +
+      '<thead><tr><th>Parameter</th><th>Basis</th><th class="num">Permissible</th><th class="num">Proposed</th><th>Status</th></tr></thead><tbody>' +
       rows + '</tbody>';
     renderRoomChecks(result.roomChecks || []);
     lastComplianceSummary = {
@@ -666,6 +714,7 @@
       fails: lastChecks.filter(function (c) { return c.status === 'fail'; }).length,
       needs: lastChecks.filter(function (c) { return c.status === 'insufficient_data'; }).length
     };
+    renderVerdict(); renderFieldHints();
     if (lastChecks.length) { markStep(2, true); scheduleSave(); }
     renderDiagram(); // reflect pass/fail edge colours
   }
@@ -673,29 +722,30 @@
   // Per-room min area / width table.
   function renderRoomChecks(rc) {
     if (!roomChecksEl) return;
-    if (!rc.length) { roomChecksEl.innerHTML = ''; return; }
+    var toFix = rc.filter(function (r) { return r.status === 'fail'; }).length;
+    tabs[1].hidden = !rc.length; document.getElementById('count-rooms').textContent = toFix ? toFix + ' to review' : rc.length || '';
+    if (!rc.length) { roomChecksEl.innerHTML = ''; pickTab(tabs[0]); return; }
     var rows = rc.map(function (r) {
       var cls = r.status === 'pass' ? 'row-pass' : r.status === 'fail' ? 'row-fail' : 'row-insufficient';
-      var st = r.status === 'pass' ? '✓ Pass' : r.status === 'fail' ? '✗ Review' : '— n/a';
-      var fl = roomLevels().length > 1 ? ' <span class="room-lvl">' + escapeHtml(floorLabel(r.level)) + '</span>' : '';
+      var st = r.status === 'pass' || r.status === 'fail' ? statusDot(r.status) : '<span class="st-dot none">No rule</span>';
+      var fl = roomLevels().length > 1 ? '<td class="lvl">' + escapeHtml(floorLabel(r.level)) + '</td>' : '';
       var area = r.area != null ? r.area + ' m²' : '—';
-      var minA = r.minArea != null ? '≥ ' + r.minArea : '—';
+      var minA = r.minArea != null ? r.minArea + ' m²' : '—';
       var wid = r.width != null ? r.width + ' m' : '—';
-      var minW = r.minWidth != null ? '≥ ' + r.minWidth : '—';
+      var minW = r.minWidth != null ? r.minWidth + ' m' : '—';
       var iss = r.issues && r.issues.length ? '<div class="reason">' + escapeHtml(r.issues.join(' · ')) + '</div>' : '';
-      return '<tr class="' + cls + '"><td>' + escapeHtml(cap1(r.room)) + fl + iss + '</td><td>' + escapeHtml(r.category) +
+      return '<tr class="' + cls + '"><td>' + escapeHtml(cap1(r.room)) + iss + '</td>' + fl + '<td>' + escapeHtml(cap1(r.category)) +
         '</td><td class="num">' + area + '</td><td class="num">' + minA + '</td><td class="num">' + wid + '</td><td class="num">' + minW +
         '</td><td class="status">' + st + '</td></tr>';
     }).join('');
     roomChecksEl.innerHTML =
-      '<h3 class="rc-title">Room-by-room standards</h3>' +
-      '<p class="rc-sub">Min area &amp; width per room, from the extracted geometry (bbox width is a proxy). Ventilation needs a window schedule a plan rarely carries.</p>' +
-      '<div class="table-scroll"><table class="table wide"><thead><tr><th>Room</th><th>Type</th><th class="num">Area</th><th class="num">Min</th><th class="num">Width</th><th class="num">Min</th><th>Status</th></tr></thead><tbody>' +
+      '<p class="rc-sub">Minimum area and width for each room. Width is taken from the outer box of the room, so it is approximate. Ventilation is not checked, because a plan rarely carries a window schedule.</p>' +
+      '<div class="table-scroll"><table class="table wide"><thead><tr><th>Room</th>' + (roomLevels().length > 1 ? '<th>Floor</th>' : '') + '<th>Type</th><th class="num">Area</th><th class="num">Min area</th><th class="num">Width</th><th class="num">Min width</th><th>Status</th></tr></thead><tbody>' +
       rows + '</tbody></table></div>';
   }
   function cap1(s) { s = String(s || ''); return s.charAt(0).toUpperCase() + s.slice(1); }
 
-  var DW = 320, DH = 260, DPAD = 44;
+  var DW = 320, DH = 260, DPX = 56, DPY = 60;
 
   // Size the diagram to its container so wide viewports get a big canvas,
   // not a 320px island. Called before every render.
@@ -705,20 +755,20 @@
     DW = Math.max(320, Math.min(w, 1400));
     // Tall-narrow plots are height-limited, so give the diagram generous height —
     // the interior plans grow with the window rather than sitting as small islands.
-    DH = Math.max(380, Math.min(Math.round(window.innerHeight * 0.74), 980));
+    DH = Math.max(380, Math.min(Math.round(window.innerHeight * 0.62), 820));
   }
 
   function drawResolve() {
     var geom = updateDerived();
     if (!geom) {
-      resolveSvg.innerHTML = '<div class="resolve-empty">Enter plot area — or plot width &amp; depth — to see the editable schematic.</div>';
+      resolveSvg.innerHTML = '<div class="resolve-empty">Enter the plot width and depth to draw the plan</div>';
       resolveTag.textContent = '';
       resolveHint.textContent = '';
       view = null;
       return;
     }
     var W = geom.W, D = geom.D;
-    var scale = Math.min((DW - DPAD * 2) / W, (DH - DPAD * 2) / D);
+    var scale = Math.min((DW - DPX * 2) / W, (DH - DPY * 2) / D);
     var pxW = W * scale, pxH = D * scale;
     var ox = (DW - pxW) / 2, oy = (DH - pxH) / 2;
     view = { scale: scale, ox: ox, oy: oy, W: W, D: D, parametric: geom.parametric };
@@ -727,12 +777,12 @@
     // warning instead of a misleading sliver, and don't offer drag handles.
     if (geom.parametric && !geom.valid) {
       var sInv = '<svg width="' + DW + '" height="' + DH + '" viewBox="0 0 ' + DW + ' ' + DH + '" xmlns="http://www.w3.org/2000/svg">';
-      sInv += '<rect x="' + ox.toFixed(1) + '" y="' + oy.toFixed(1) + '" width="' + pxW.toFixed(1) + '" height="' + pxH.toFixed(1) + '" fill="none" stroke="#a8402e" stroke-dasharray="5 3"/>';
-      sInv += txt(DW / 2, oy - 8, 'plot ' + round1(W) + ' × ' + round1(D) + ' m', '#8b8c82', 8);
+      sInv += '<rect x="' + ox.toFixed(1) + '" y="' + oy.toFixed(1) + '" width="' + pxW.toFixed(1) + '" height="' + pxH.toFixed(1) + '" fill="none" stroke="var(--flag)" stroke-dasharray="5 3"/>';
+      sInv += txt(DW / 2, oy - 12, 'Plot ' + round1(W) + ' × ' + round1(D) + ' m', 'var(--ink-soft)', 12);
       sInv += '</svg>';
       resolveSvg.innerHTML = sInv;
       resolveTag.textContent = '· check inputs';
-      resolveHint.innerHTML = '<span style="color:#a8402e">' + escapeHtml(geom.invalidMsg || 'Setbacks exceed the plot.') + '</span> Reduce the setbacks or increase the plot size.';
+      resolveHint.innerHTML = '<span class="bad">' + escapeHtml(geom.invalidMsg || 'Setbacks exceed the plot.') + '</span> Reduce the setbacks or increase the plot size.';
       return;
     }
 
@@ -749,24 +799,39 @@
       if (/rear/i.test(c.parameter)) fail.rear = 1;
       if (/side/i.test(c.parameter)) fail.side = 1;
     });
-    var OK = '#24406b', BAD = '#a8402e';
+    var OK = 'var(--blue)', BAD = 'var(--flag)', DIM = 'var(--ink-soft)';
 
     var s = '<svg width="' + DW + '" height="' + DH + '" viewBox="0 0 ' + DW + ' ' + DH + '" xmlns="http://www.w3.org/2000/svg">';
     // plot boundary
-    s += '<rect x="' + ox.toFixed(1) + '" y="' + oy.toFixed(1) + '" width="' + pxW.toFixed(1) + '" height="' + pxH.toFixed(1) + '" fill="none" stroke="#b9c6d8" stroke-dasharray="5 3"/>';
+    s += '<rect x="' + ox.toFixed(1) + '" y="' + oy.toFixed(1) + '" width="' + pxW.toFixed(1) + '" height="' + pxH.toFixed(1) + '" fill="none" stroke="var(--ink-faint)" stroke-dasharray="5 3"/>';
     // building
-    s += '<rect x="' + bx0.toFixed(1) + '" y="' + by0.toFixed(1) + '" width="' + (bx1 - bx0).toFixed(1) + '" height="' + (by1 - by0).toFixed(1) + '" fill="#eef0f4" stroke="#1d1e1b" stroke-width="1.5"/>';
+    s += '<rect x="' + bx0.toFixed(1) + '" y="' + by0.toFixed(1) + '" width="' + (bx1 - bx0).toFixed(1) + '" height="' + (by1 - by0).toFixed(1) + '" fill="var(--paper)" stroke="var(--ink-soft)" stroke-width="1.5"/>';
     // coloured setback edges
     s += edge(bx0, by0, bx1, by0, fail.rear ? BAD : OK); // rear (top)
     s += edge(bx0, by1, bx1, by1, fail.front ? BAD : OK); // front (bottom)
     s += edge(bx0, by0, bx0, by1, fail.side ? BAD : OK); // left
     s += edge(bx1, by0, bx1, by1, fail.side ? BAD : OK); // right
     // labels
-    s += txt((bx0 + bx1) / 2, (by0 + by1) / 2 - 4, 'building', '#5e5f57', 9);
-    s += txt((bx0 + bx1) / 2, (by0 + by1) / 2 + 9, round1((bx1 - bx0) / scale) + '×' + round1((by1 - by0) / scale) + ' m', '#8b8c82', 8);
-    s += txt((ox + pxW / 2), oy - 6, 'rear ' + round1(rear), fail.rear ? BAD : '#8b8c82', 8);
-    s += txt((ox + pxW / 2), oy + pxH + 12, 'front ' + round1(front) + ' (road)', fail.front ? BAD : '#8b8c82', 8);
-    s += txt(ox - 4, oy + pxH / 2, 'side ' + round1(side), fail.side ? BAD : '#8b8c82', 8, 'end');
+    s += txt((bx0 + bx1) / 2, (by0 + by1) / 2 - 4, 'Building', 'var(--ink)', 13);
+    s += txt((bx0 + bx1) / 2, (by0 + by1) / 2 + 14, round1((bx1 - bx0) / scale) + ' × ' + round1((by1 - by0) / scale) + ' m', DIM, 12);
+    // Setbacks and the plot are dimensioned the way a drawing would do it: a thin
+    // line with an oblique tick at each end. A setback short of the rule is red.
+    var need = {};
+    lastChecks.forEach(function (c) {
+      var m = /^(front|rear|side) setback/i.exec(c.parameter);
+      if (m && c.status === 'fail') need[m[1].toLowerCase()] = c.permissible;
+    });
+    function setLabel(name, v) { return name + ' ' + round1(v) + ' m' + (need[name.toLowerCase()] != null ? ', needs ' + need[name.toLowerCase()] + ' m' : ''); }
+    var qx = bx0 + (bx1 - bx0) * 0.2, qy = by0 + (by1 - by0) * 0.2;
+    s += dimLine(qx, oy, qx, by0, fail.rear ? BAD : OK);
+    s += dimLine(qx, by1, qx, oy + pxH, fail.front ? BAD : OK);
+    s += dimLine(ox, qy, bx0, qy, fail.side ? BAD : OK);
+    s += dimLine(bx1, qy, ox + pxW, qy, fail.side ? BAD : OK);
+    s += txt(ox + pxW / 2, oy - 12, setLabel('Rear', rear), fail.rear ? BAD : DIM, 12);
+    s += txt(ox + pxW / 2, oy + pxH + 20, setLabel('Front', front), fail.front ? BAD : DIM, 12);
+    s += txtUp(ox - 12, oy + pxH / 2, setLabel('Side', side), fail.side ? BAD : DIM);
+    s += dimLine(ox, oy + pxH + 34, ox + pxW, oy + pxH + 34, DIM) + txt(ox + pxW / 2, oy + pxH + 50, 'Plot ' + round1(W) + ' m, road side', DIM, 12);
+    s += dimLine(ox + pxW + 24, oy, ox + pxW + 24, oy + pxH, DIM) + txtUp(ox + pxW + 42, oy + pxH / 2, 'Plot ' + round1(D) + ' m', DIM);
     // drag handles (only when geometry is real, i.e. plot W×D provided)
     if (geom.parametric) {
       s += handle((bx0 + bx1) / 2, by0, 'rear');
@@ -779,8 +844,8 @@
 
     resolveTag.textContent = geom.parametric ? '· drag to edit' : '· approx';
     resolveHint.textContent = geom.parametric
-      ? 'Drag the building edges to change setbacks — footprint, FSI and compliance update live.'
-      : 'Enter plot width & depth to drag edges. Numbers still re-check live as you type.';
+      ? 'Drag a building edge to change its setback. Footprint, FSI and checks update as you go.'
+      : 'Enter plot width and depth to drag the edges';
   }
 
   // Basic 3D massing: the building footprint extruded to its height on the plot,
@@ -831,7 +896,7 @@
         defs.forEach(function (rd) {
           var stc = roomStyle(rd.label), dx = dxOf(rd.level), zb = zbOf(rd.level);
           var poly = rd.poly.map(function (p) { return [p[0] + dx, p[1]]; });
-          blocks.push({ poly: poly, z0: zb, z1: zb + storeyH, floors: 1, openTop: true, floorFill: stc.fill, cat: stc.cat, isRoom: true });
+          blocks.push({ poly: poly, z0: zb, z1: zb + storeyH, floors: 1, openTop: true, floorFill: stc.fill, cat: stc.cat, isRoom: true, label: rd.label, level: rd.level });
           furnitureBlocks3D(stc.cat, poly, storeyH).forEach(function (fb) { fb.z0 += zb; fb.z1 += zb; blocks.push(fb); });
           poly.forEach(function (p) { allXs.push(p[0]); allYs.push(p[1]); });
         });
@@ -858,15 +923,34 @@
       if (viewMode !== 'both') resolveSvg.style.display = 'none'; // keep the 2D pane in split view
       webglCanvas.style.display = 'block';
       window.DFI3D.resize();
-      window.DFI3D.build({ blocks: blocks, W: W, D: D, Hm: Hm, interiorBounds: interiorBounds, interiorOn: interiorOn });
+      // Interior off: the building from outside. With drawn rooms it gets the same
+      // windows, doors, balconies and gate as the 2D plan; otherwise plain massing.
+      var shell = false, drawn = interiorOn || (massingBlocks && massingBlocks.length > 1) ? null : roomPolys();
+      if (drawn) {
+        shell = true;
+        var lv3 = roomLevels(), nAll = Math.max(nFloors, lv3.length), kerb = 0.14, plinth = 0.18, st = (Hm - plinth - kerb) / nAll;
+        var px = [], py = []; drawn.forEach(function (r) { r.poly.forEach(function (p) { px.push(p[0]); py.push(p[1]); }); });
+        var ax = Math.min.apply(0, px), aw = Math.max.apply(0, px) - ax, ay = Math.min.apply(0, py), ad = Math.max.apply(0, py) - ay;
+        // Follow the proposal: when setbacks change, the rooms stretch to the new envelope.
+        var fit = geom.parametric && bx1 > bx0 && by1 > by0 && aw > 0 && ad > 0;
+        blocks = drawn.map(function (r) {
+          var i = lv3.indexOf(r.level || 0);
+          return { isRoom: true, cat: roomStyle(r.label).cat, label: r.label, level: r.level || 0, z0: i * st, z1: (i + 1) * st,
+            poly: fit ? r.poly.map(function (p) { return [bx0 + (p[0] - ax) / aw * (bx1 - bx0), by0 + (p[1] - ay) / ad * (by1 - by0)]; }) : r.poly };
+        });
+        // Floors that were counted but never drawn stay plain.
+        if (nAll > lv3.length) blocks.push({ poly: [[bx0, by0], [bx1, by0], [bx1, by1], [bx0, by1]], z0: plinth + lv3.length * st, z1: Hm, floors: nAll - lv3.length });
+      }
+      window.DFI3D.build({ shell: shell, blocks: blocks, W: W, D: D, Hm: Hm, interiorBounds: interiorBounds, interiorOn: interiorOn });
       window.DFI3D.setAutoRotate(spin3d);
       var multiLbl = currentFloor === 'all' && stackFloors ? 'All · Stacked' : floorLabel(currentFloor);
-      resolveTag.textContent = (interiorOn ? '· interior (shaded)' : '· 3D (shaded)') + (interiorOn && roomLevels().length > 1 ? ' · ' + multiLbl : '');
+      resolveTag.textContent = (interiorOn ? '· interior' : '· 3D') + (interiorOn && roomLevels().length > 1 ? ' · ' + multiLbl : '');
       resolveHint.textContent = interiorOn
         ? (currentFloor === 'all' && stackFloors
-            ? 'Storeys stacked into one building — drag to orbit, scroll to zoom. Tap Stacked off for side-by-side.'
-            : 'GPU-shaded interior — drag to orbit, scroll to zoom.' + (currentFloor === 'all' && roomLevels().length > 1 ? ' Tap Stacked to raise floors one above another.' : ''))
-        : 'GPU-shaded massing — drag to orbit, scroll to zoom.';
+            ? 'Drag to orbit, scroll to zoom. The top floor is cut at 1.5 m.'
+            : 'Drag to orbit, scroll to zoom. Walls are cut at 1.5 m. Doors, windows and furniture are representative, not read from the drawing.' + (currentFloor === 'all' && roomLevels().length > 1 ? ' Tap Stacked to raise floors one above another.' : ''))
+        : shell ? 'Drag to orbit, scroll to zoom. Windows, doors and the gate are representative. Turn on Interior to see inside.'
+        : 'Drag to orbit, scroll to zoom. A line marks each floor.';
       return;
     }
     if (webglCanvas) webglCanvas.style.display = 'none';
@@ -949,8 +1033,8 @@
           ? 'Interior — ' + blocks.length + ' rooms from the drawn layout. Drag to orbit; toggle Interior off for massing.'
           : 'Interior (schematic) — ' + blocks.length + ' rooms sized by area, not the drawn positions. Drag to orbit; toggle Interior off for massing.')
       : massingBlocks
-        ? 'Complex massing — ' + blocks.length + ' block(s). Drag to orbit (↔ spin · ↕ tilt). Switch to 2D to edit.'
-        : 'Drag to orbit (↔ spin · ↕ tilt) — footprint ' + round1((bx1 - bx0) * (by1 - by0)) + ' m² extruded to ' + round1(Hm) + ' m (G+' + (nFloors - 1) + '). Switch to 2D to edit.';
+        ? 'Complex massing — ' + blocks.length + ' block(s). Drag to orbit . Switch to 2D to edit.'
+        : 'Drag to orbit, footprint ' + round1((bx1 - bx0) * (by1 - by0)) + ' m² extruded to ' + round1(Hm) + ' m (G+' + (nFloors - 1) + '). Switch to 2D to edit.';
   }
 
   // Squarified-ish treemap: partition a rectangle into room cells proportional to area.
@@ -995,8 +1079,8 @@
       s += '<rect x="' + x.toFixed(1) + '" y="' + y.toFixed(1) + '" width="' + w.toFixed(1) + '" height="' + h.toFixed(1) + '" fill="#eef0f4" stroke="#5e5f57" stroke-width="1"/>';
       var lbl = cc.label.length > 16 ? cc.label.slice(0, 15) + '…' : cc.label;
       if (w > 34 && h > 20) {
-        s += txt(x + w / 2, y + h / 2 - 3, lbl, '#1d1e1b', 8);
-        s += txt(x + w / 2, y + h / 2 + 9, round1(cc.area) + ' m²', '#8b8c82', 7);
+        s += txt(x + w / 2, y + h / 2 - 3, escapeHtml(lbl), '#1d1e1b', 11);
+        s += txt(x + w / 2, y + h / 2 + 9, round1(cc.area) + ' m²', '#55564f', 11);
       }
     });
     s += '</svg>';
@@ -1024,53 +1108,36 @@
   }
 
   var FUR = '#7a7b71'; // furniture line colour
-  function fRect(x, y, w, h, fill, sw, rx) { return '<rect x="' + x.toFixed(1) + '" y="' + y.toFixed(1) + '" width="' + w.toFixed(1) + '" height="' + h.toFixed(1) + '" rx="' + (rx || 0) + '" fill="' + (fill || 'none') + '" stroke="' + FUR + '" stroke-width="' + (sw || 0.7) + '"/>'; }
-  function fLine(x1, y1, x2, y2, col, sw) { return '<line x1="' + x1.toFixed(1) + '" y1="' + y1.toFixed(1) + '" x2="' + x2.toFixed(1) + '" y2="' + y2.toFixed(1) + '" stroke="' + (col || FUR) + '" stroke-width="' + (sw || 0.6) + '"/>'; }
-  function fCirc(cx, cy, r) { return '<circle cx="' + cx.toFixed(1) + '" cy="' + cy.toFixed(1) + '" r="' + r.toFixed(1) + '" fill="none" stroke="' + FUR + '" stroke-width="0.6"/>'; }
-  function fEll(cx, cy, rx, ry) { return '<ellipse cx="' + cx.toFixed(1) + '" cy="' + cy.toFixed(1) + '" rx="' + rx.toFixed(1) + '" ry="' + ry.toFixed(1) + '" fill="#fff" stroke="' + FUR + '" stroke-width="0.6"/>'; }
 
-  // Representative furniture for a room category, fitted to a pixel bbox.
-  function furniture(cat, x, y, w, h) {
-    if (w < 16 || h < 16) return '';
-    var p = Math.min(w, h) * 0.12; x += p; y += p; w -= 2 * p; h -= 2 * p;
-    var s = '', horiz = w >= h;
-    if (cat === 'bed') {
-      s += fRect(x, y, w, h, '#fff', 0.7, 2);
-      if (horiz) {
-        s += fRect(x, y, w * 0.13, h, '#e7e9ee', 0.6);
-        s += fRect(x + w * 0.16, y + h * 0.1, w * 0.12, h * 0.32, '#eef0f4', 0.5, 1);
-        s += fRect(x + w * 0.16, y + h * 0.58, w * 0.12, h * 0.32, '#eef0f4', 0.5, 1);
-        s += fLine(x + w * 0.5, y, x + w * 0.5, y + h, FUR, 0.5);
-      } else {
-        s += fRect(x, y, w, h * 0.13, '#e7e9ee', 0.6);
-        s += fRect(x + w * 0.1, y + h * 0.16, w * 0.32, h * 0.12, '#eef0f4', 0.5, 1);
-        s += fRect(x + w * 0.58, y + h * 0.16, w * 0.32, h * 0.12, '#eef0f4', 0.5, 1);
-        s += fLine(x, y + h * 0.5, x + w, y + h * 0.5, FUR, 0.5);
-      }
-    } else if (cat === 'living') {
-      s += fRect(x, y + h * 0.58, w * 0.62, h * 0.34, '#fff', 0.7, 2);
-      s += fRect(x, y + h * 0.46, w * 0.62, h * 0.14, '#e7e9ee', 0.6, 1);
-      s += fRect(x + w * 0.22, y + h * 0.08, w * 0.3, h * 0.22, '#fff', 0.6, 2);
-    } else if (cat === 'dining') {
-      s += fEll(x + w / 2, y + h / 2, w * 0.26, h * 0.26);
-      [[0.5, 0.06], [0.5, 0.94], [0.1, 0.5], [0.9, 0.5]].forEach(function (c) { s += fRect(x + w * c[0] - 4, y + h * c[1] - 4, 8, 8, '#fff', 0.5, 1); });
-    } else if (cat === 'kitchen') {
-      s += fRect(x, y, w, h * 0.2, '#eceae2', 0.7);
-      s += fRect(x, y, w * 0.2, h, '#eceae2', 0.7);
-      s += fCirc(x + w * 0.45, y + h * 0.1, 3); s += fCirc(x + w * 0.62, y + h * 0.1, 3);
-      s += fRect(x + w * 0.04, y + h * 0.48, w * 0.12, h * 0.16, '#fff', 0.5, 1);
-    } else if (cat === 'bath') {
-      s += fEll(x + w * 0.26, y + h * 0.74, w * 0.13, h * 0.11);
-      s += fRect(x + w * 0.56, y + h * 0.06, w * 0.36, h * 0.16, '#fff', 0.6, 1);
-      s += fRect(x + w * 0.55, y + h * 0.52, w * 0.4, h * 0.42, 'none', 0.6);
-    } else if (cat === 'parking') {
-      s += fRect(x + w * 0.14, y + h * 0.2, w * 0.72, h * 0.6, '#fff', 0.8, 5);
-      s += fRect(x + w * 0.28, y + h * 0.28, w * 0.44, h * 0.24, '#eef0f4', 0.6, 2);
-      s += fCirc(x + w * 0.29, y + h * 0.82, 3.5); s += fCirc(x + w * 0.71, y + h * 0.82, 3.5);
-    } else if (cat === 'stair') {
-      var n = 8; for (var i = 0; i <= n; i++) { var yy = horiz ? y : y + h * i / n, xx = horiz ? x + w * i / n : x; if (horiz) s += fLine(x + w * i / n, y, x + w * i / n, y + h, FUR, 0.5); else s += fLine(x, y + h * i / n, x + w, y + h * i / n, FUR, 0.5); }
-      s += fLine(x + w / 2, y + h, x + w / 2, y, '#a8402e', 0.8);
-    } else if (cat === 'dining') { /* handled */ }
+  // Plan symbol for a furniture item, drawn in metres in its own frame (front = +y).
+  function planSymbol(it) {
+    var w = it.w, d = it.d, sw = 0.018, P = '#fff', s = '';
+    function R(x, y, rw, rh, rx, fill) { s += '<rect x="' + x.toFixed(3) + '" y="' + y.toFixed(3) + '" width="' + rw.toFixed(3) + '" height="' + rh.toFixed(3) + '" rx="' + (rx || 0) + '" fill="' + (fill || P) + '" stroke="' + FUR + '" stroke-width="' + sw + '"/>'; }
+    function L(a, b, c, e) { s += '<path d="M' + a.toFixed(3) + ' ' + b.toFixed(3) + 'L' + c.toFixed(3) + ' ' + e.toFixed(3) + '" stroke="' + FUR + '" stroke-width="' + sw + '"/>'; }
+    function O(x, y, rx, ry, fill) { s += '<ellipse cx="' + x.toFixed(3) + '" cy="' + y.toFixed(3) + '" rx="' + rx.toFixed(3) + '" ry="' + ry.toFixed(3) + '" fill="' + (fill || P) + '" stroke="' + FUR + '" stroke-width="' + sw + '"/>'; }
+    var i, n, x0 = -w / 2, y0 = -d / 2;
+    switch (it.type) {
+      case 'bed': R(x0, y0, w, d, 0.05); n = w > 1.3 ? 2 : 1; for (i = 0; i < n; i++) R(x0 + i * w / n + 0.08, y0 + 0.12, w / n - 0.16, 0.36, 0.08); L(x0, y0 + d * 0.34, x0 + w, y0 + d * 0.34); break;
+      case 'sofa': R(x0, y0, w, d, 0.1); R(x0 + 0.17, y0 + 0.22, w - 0.34, d - 0.22, 0.04); n = w > 1.8 ? 3 : 2; for (i = 1; i < n; i++) L(x0 + 0.17 + (w - 0.34) * i / n, y0 + 0.22, x0 + 0.17 + (w - 0.34) * i / n, y0 + d); break;
+      case 'armchair': R(x0, y0, w, d, 0.1); R(x0 + 0.14, y0 + 0.18, w - 0.28, d - 0.18, 0.04); break;
+      case 'chair': R(x0 + 0.08, y0 + 0.08, w - 0.16, d - 0.16, 0.08); L(x0 + 0.08, y0 + 0.17, x0 + w - 0.08, y0 + 0.17); break;
+      case 'rug': R(x0, y0, w, d, 0, 'none'); break;
+      case 'wardrobe': R(x0, y0, w, d); L(x0, y0, x0 + w, y0 + d); break;
+      case 'counter': R(x0, y0, w, d); var a = w > 1.7 ? w / 4 : 0; if (w > 1.7) R(-w / 4 - 0.25, y0 + 0.12, 0.5, d - 0.24, 0.06); [[-0.13, -0.11], [0.13, -0.11], [-0.13, 0.11], [0.13, 0.11]].forEach(function (p) { O(a + p[0], p[1], 0.08, 0.08); }); break;
+      case 'worktop': R(x0, y0, w, d); L(x0, y0 + d - 0.05, x0 + w, y0 + d - 0.05); break;
+      case 'fridge': R(x0, y0, w, d); L(x0, y0 + d - 0.07, x0 + w, y0 + d - 0.07); break;
+      case 'shower': R(x0, y0, w, d); L(x0, y0, x0 + w, y0 + d); L(x0 + w, y0, x0, y0 + d); break;
+      case 'wc': R(x0, y0, w, 0.18, 0.03); O(0, y0 + 0.4, 0.18, 0.23); break;
+      case 'basin': R(x0, y0, w, d, 0.04); O(0, 0.03, w * 0.3, d * 0.28); break;
+      case 'washer': R(x0, y0, w, d, 0.03); O(0, 0, 0.19, 0.19); break;
+      case 'dining': R(x0, y0, w, d, 0.04); n = w > 1.3 ? 2 : 1; for (i = 0; i < n; i++) [-1, 1].forEach(function (k) { R((i - (n - 1) / 2) * w * 0.46 - 0.21, k * (d / 2 + 0.2) - 0.18, 0.42, 0.36, 0.06); }); break;
+      case 'plant': O(0, 0, w / 2, w / 2); for (i = 0; i < 6; i++) L(0, 0, Math.cos(i * 1.05) * w * 0.45, Math.sin(i * 1.05) * w * 0.45); break;
+      case 'side': O(0, 0, w / 2, w / 2); break;
+      case 'flight': n = Math.round(w / 0.25); R(x0, y0, w, d); for (i = 1; i < n; i++) L(x0 + w * i / n, y0, x0 + w * i / n, y0 + d); L(x0 + 0.12, 0, x0 + w - 0.15, 0); s += '<path d="M' + (x0 + w - 0.28).toFixed(3) + ' -0.09l.13 .09l-.13 .09" fill="none" stroke="' + FUR + '" stroke-width="' + sw + '"/>'; break;
+      case 'dogleg': var land = Math.min(1, d * 0.34); R(x0, y0, w, d); L(x0, y0 + land, x0 + w, y0 + land); L(0, y0 + land, 0, y0 + d); n = Math.round((d - land) / 0.25); for (i = 1; i < n; i++) L(x0, y0 + land + (d - land) * i / n, x0 + w, y0 + land + (d - land) * i / n); break;
+      case 'car': R(x0, y0, w, d, 0.32); R(x0 + 0.14, y0 + d * 0.14, w - 0.28, d * 0.56, 0.18); L(x0 + 0.14, y0 + d * 0.52, x0 + w - 0.14, y0 + d * 0.52); break;
+      default: R(x0, y0, w, d, 0.03);
+    }
     return s;
   }
 
@@ -1112,62 +1179,63 @@
   // Draw one floor's rooms (fill, furniture, walls, doors, windows, labels) into a
   // target pixel rect. Returns an SVG fragment. Used once per floor (side-by-side in 'all').
   function floorFragment(rooms, W, H, tx, ty, tw, th, caption) {
-    if (!rooms.length) return caption ? txt(tx + tw / 2, ty + 11, caption + ' — none', '#8b8c82', 9) : '';
+    if (!rooms.length) return caption ? txt(tx + tw / 2, ty + 11, caption + ', no rooms', 'var(--ink-soft)', 12) : '';
     var minX = 0, minY = 0, maxX = W, maxY = H;
     if (!W) { minX = Infinity; minY = Infinity; maxX = -Infinity; maxY = -Infinity; rooms.forEach(function (r) { r.poly.forEach(function (p) { minX = Math.min(minX, p[0]); minY = Math.min(minY, p[1]); maxX = Math.max(maxX, p[0]); maxY = Math.max(maxY, p[1]); }); }); }
     var bw = maxX - minX || 1, bd = maxY - minY || 1;
-    var capH = caption ? 18 : 0, pad = 10;
+    var capH = caption ? 18 : 0, pad = 18;
     var scale = Math.min((tw - pad * 2) / bw, (th - capH - pad * 2) / bd);
     var ox = tx + (tw - bw * scale) / 2 - minX * scale, oy = ty + capH + (th - capH - bd * scale) / 2 - minY * scale;
     function X(x) { return (ox + x * scale).toFixed(1); }
     function Y(y) { return (oy + y * scale).toFixed(1); }
-    var EW = W || maxX, ED = H || maxY, tol = 0.3;
-    function extEdge(a, b) {
-      if (Math.abs(a[0] - minX) < tol && Math.abs(b[0] - minX) < tol) return true;
-      if (Math.abs(a[0] - EW) < tol && Math.abs(b[0] - EW) < tol) return true;
-      if (Math.abs(a[1] - minY) < tol && Math.abs(b[1] - minY) < tol) return true;
-      if (Math.abs(a[1] - ED) < tol && Math.abs(b[1] - ED) < tol) return true;
-      return false;
-    }
-    var frag = '', walls = '', openings = '';
+    var INK = '#1d1e1b', m = 0.35 * scale;
+    // Drawn on a sheet of paper, so the ink walls read in either theme.
+    var frag = '<rect x="' + (ox + minX * scale - m).toFixed(1) + '" y="' + (oy + minY * scale - m).toFixed(1) + '" width="' + (bw * scale + 2 * m).toFixed(1) + '" height="' + (bd * scale + 2 * m).toFixed(1) + '" rx="2" fill="#f7f6f2"/>';
+    if (W) frag += '<rect x="' + X(0) + '" y="' + Y(0) + '" width="' + (W * scale).toFixed(1) + '" height="' + (H * scale).toFixed(1) + '" fill="none" stroke="#8d97a6" stroke-dasharray="5 3"/>';
+    var set = rooms.map(function (r) { return { poly: r.poly, cat: roomStyle(r.label).cat, label: r.label }; });
+    var plan = window.DFIInterior.layout(set, { ground: (rooms[0].level || 0) === 0 });
     rooms.forEach(function (r) {
-      var st = roomStyle(r.label);
-      frag += '<polygon points="' + r.poly.map(function (p) { return X(p[0]) + ',' + Y(p[1]); }).join(' ') + '" fill="' + st.fill + '" stroke="none"/>';
-      var bxs = r.poly.map(function (p) { return ox + p[0] * scale; }), bys = r.poly.map(function (p) { return oy + p[1] * scale; });
-      var rx0 = Math.min.apply(0, bxs), ry0 = Math.min.apply(0, bys), rx1 = Math.max.apply(0, bxs), ry1 = Math.max.apply(0, bys);
-      frag += furniture(st.cat, rx0, ry0, rx1 - rx0, ry1 - ry0);
-      var interior = [];
-      for (var i = 0; i < r.poly.length; i++) {
-        var a = r.poly[i], b = r.poly[(i + 1) % r.poly.length];
-        walls += '<line x1="' + X(a[0]) + '" y1="' + Y(a[1]) + '" x2="' + X(b[0]) + '" y2="' + Y(b[1]) + '" stroke="#1d1e1b" stroke-width="1.5"/>';
-        var mx = (a[0] + b[0]) / 2, my = (a[1] + b[1]) / 2, len = Math.hypot(b[0] - a[0], b[1] - a[1]);
-        if (extEdge(a, b)) {
-          var ux = (b[0] - a[0]) / (len || 1), uy = (b[1] - a[1]) / (len || 1), wl = Math.min(len * 0.4, 1.4);
-          var w1 = [mx - ux * wl, my - uy * wl], w2 = [mx + ux * wl, my + uy * wl];
-          openings += '<line x1="' + X(w1[0]) + '" y1="' + Y(w1[1]) + '" x2="' + X(w2[0]) + '" y2="' + Y(w2[1]) + '" stroke="#fff" stroke-width="3"/>';
-          openings += '<line x1="' + X(w1[0]) + '" y1="' + Y(w1[1]) + '" x2="' + X(w2[0]) + '" y2="' + Y(w2[1]) + '" stroke="#24406b" stroke-width="1"/>';
-        } else if (len > 1.2) { interior.push({ a: a, b: b, mx: mx, my: my, len: len }); }
-      }
-      if (interior.length) {
-        interior.sort(function (p, q) { return q.len - p.len; });
-        var e = interior[0], cxr = 0, cyr = 0; r.poly.forEach(function (p) { cxr += p[0]; cyr += p[1]; }); cxr /= r.poly.length; cyr /= r.poly.length;
-        var ex = (e.b[0] - e.a[0]) / e.len, ey = (e.b[1] - e.a[1]) / e.len, dl = Math.min(e.len * 0.5, 0.9);
-        var hinge = [e.mx - ex * dl / 2, e.my - ey * dl / 2];
-        var toC = [cxr - e.mx, cyr - e.my], nlen = Math.hypot(toC[0], toC[1]) || 1;
-        var leaf = [hinge[0] + (toC[0] / nlen) * dl, hinge[1] + (toC[1] / nlen) * dl];
-        openings += '<line x1="' + X(hinge[0]) + '" y1="' + Y(hinge[1]) + '" x2="' + X(e.mx + ex * dl / 2) + '" y2="' + Y(e.my + ey * dl / 2) + '" stroke="' + st.fill + '" stroke-width="2.4"/>';
-        openings += '<line x1="' + X(hinge[0]) + '" y1="' + Y(hinge[1]) + '" x2="' + X(leaf[0]) + '" y2="' + Y(leaf[1]) + '" stroke="#7a7b71" stroke-width="0.9"/>';
-        openings += '<path d="M ' + X(leaf[0]) + ' ' + Y(leaf[1]) + ' A ' + (dl * scale).toFixed(1) + ' ' + (dl * scale).toFixed(1) + ' 0 0 1 ' + X(e.mx + ex * dl / 2) + ' ' + Y(e.my + ey * dl / 2) + '" fill="none" stroke="#b8b9b0" stroke-width="0.6"/>';
-      }
+      frag += '<polygon points="' + r.poly.map(function (p) { return X(p[0]) + ',' + Y(p[1]); }).join(' ') + '" fill="' + roomStyle(r.label).fill + '" stroke="none"/>';
     });
-    if (W) frag += '<rect x="' + X(0) + '" y="' + Y(0) + '" width="' + (W * scale).toFixed(1) + '" height="' + (H * scale).toFixed(1) + '" fill="none" stroke="#b9c6d8" stroke-dasharray="4 3"/>';
-    frag += walls + openings;
+    // Everything below is drawn in metres, scaled as one group.
+    var g = '';
+    plan.items.forEach(function (list) { list.slice().sort(function (a, b) { return (b.flat ? 1 : 0) - (a.flat ? 1 : 0); }).forEach(function (it) { g += '<g transform="translate(' + it.x.toFixed(3) + ' ' + it.y.toFixed(3) + ') rotate(' + (-it.rot) + ')">' + planSymbol(it) + '</g>'; }); });
+    plan.walls.forEach(function (w) {
+      function P(t, o) { return (w.p1[0] + w.ux * t - w.uy * (o || 0)).toFixed(3) + ' ' + (w.p1[1] + w.uy * t + w.ux * (o || 0)).toFixed(3); }
+      function run(a, b, c, sw) { return '<path d="M' + P(a) + 'L' + P(b) + '" stroke="' + c + '" stroke-width="' + sw + '"/>'; }
+      if (w.kind !== 'wall') { g += run(0, w.len, INK, 0.05) + (w.kind === 'gate' ? run(-0.08, 0.12, INK, 0.2) + run(w.len - 0.12, w.len + 0.08, INK, 0.2) : ''); return; }
+      var th = w.outer ? 0.2 : 0.12, cur = -th / 2;
+      w.doors.map(function (d) { return [d.t - d.w / 2, d.t + d.w / 2, d]; }).concat(w.windows.map(function (n) { return [n.t - n.w / 2, n.t + n.w / 2]; }))
+        .sort(function (a, b) { return a[0] - b[0]; }).forEach(function (o) {
+          if (o[0] > cur) g += run(cur, o[0], INK, th);
+          cur = o[1];
+          var d = o[2];
+          if (!d) { g += run(o[0], o[1], '#fff', th) + '<path d="M' + P(o[0], th / 2) + 'L' + P(o[1], th / 2) + 'M' + P(o[0]) + 'L' + P(o[1]) + 'M' + P(o[0], -th / 2) + 'L' + P(o[1], -th / 2) + '" stroke="#24406b" stroke-width=".025"/>'; return; }
+          if (d.open) return;
+          var hinge = d.hingeEnd ? o[1] : o[0], shut = d.hingeEnd ? o[0] : o[1];
+          g += '<path d="M' + P(hinge) + 'L' + P(hinge, d.side * d.w) + '" stroke="' + INK + '" stroke-width=".035"/>' +
+            '<path d="M' + P(hinge, d.side * d.w) + 'A' + d.w + ' ' + d.w + ' 0 0 ' + ((d.side > 0) === !d.hingeEnd ? 0 : 1) + ' ' + P(shut) + '" fill="none" stroke="' + FUR + '" stroke-width=".018"/>';
+        });
+      if (w.len + th / 2 > cur) g += run(cur, w.len + th / 2, INK, th);
+    });
+    frag += '<g transform="translate(' + ox.toFixed(2) + ' ' + oy.toFixed(2) + ') scale(' + scale.toFixed(4) + ')">' + g + '</g>';
     rooms.forEach(function (r) {
-      var cxp = 0, cyp = 0; r.poly.forEach(function (p) { cxp += p[0]; cyp += p[1]; }); cxp /= r.poly.length; cyp /= r.poly.length;
-      var lbl = r.label.length > 15 ? r.label.slice(0, 14) + '…' : r.label;
-      frag += txt(ox + cxp * scale, oy + cyp * scale, lbl, '#1d1e1b', 6.5);
+      var spot = window.DFIInterior.centreOf(r.poly), cxp = spot[0], cyp = spot[1];
+      // Up to two lines, as large as the room allows, haloed so furniture can't cut through.
+      var rw = (Math.max.apply(0, r.poly.map(function (p) { return p[0]; })) - Math.min.apply(0, r.poly.map(function (p) { return p[0]; }))) * scale - 6;
+      var words = r.label.split(' '), lines = [r.label];
+      if (r.label.length * 6.2 > rw && words.length > 1) {
+        var mid = Math.ceil(words.length / 2);
+        lines = [words.slice(0, mid).join(' '), words.slice(mid).join(' ')];
+      }
+      var longest = Math.max.apply(0, lines.map(function (l) { return l.length; }));
+      var size = Math.max(8, Math.min(12, rw / (longest * 0.54)));
+      var halo = '<g font-weight="500" paint-order="stroke" stroke="' + roomStyle(r.label).fill + '" stroke-width="3" stroke-linejoin="round">';
+      frag += halo + lines.map(function (l, i) {
+        return txt(ox + cxp * scale, oy + cyp * scale + size * 0.35 + (i - (lines.length - 1) / 2) * size * 1.15, escapeHtml(l), '#1d1e1b', size);
+      }).join('') + '</g>';
     });
-    if (caption) frag += txt(tx + tw / 2, ty + 11, caption, '#5e5f57', 9.5);
+    if (caption) frag += txt(tx + tw / 2, ty + 11, caption, 'var(--ink-soft)', 12);
     return frag;
   }
 
@@ -1198,7 +1266,7 @@
       if (!rooms.length) { resolveSvg.innerHTML = '<div class="resolve-empty">No rooms on this floor.</div>'; resolveTag.textContent = '· interior'; resolveHint.textContent = ''; return; }
       s += floorFragment(rooms, W, H, 18, 8, DW - 36, DH - 16, levels.length > 1 ? floorName(lv) : null);
       resolveTag.textContent = '· interior';
-      resolveHint.textContent = 'Layout from the drawing (' + rooms.length + ' rooms) · colours by room type; doors/windows/furniture representative.' + (levels.length > 1 ? ' Tap Floor → All to see every floor.' : '');
+      resolveHint.textContent = 'Layout from the drawing (' + rooms.length + ' rooms). Doors, windows and furniture are representative, not read from it.' + (levels.length > 1 ? '' : '');
     }
     s += '</svg>';
     resolveSvg.innerHTML = s;
@@ -1208,10 +1276,18 @@
     return '<line x1="' + x0.toFixed(1) + '" y1="' + y0.toFixed(1) + '" x2="' + x1.toFixed(1) + '" y2="' + y1.toFixed(1) + '" stroke="' + color + '" stroke-width="2.5"/>';
   }
   function txt(x, y, t, color, size, anchor) {
-    return '<text x="' + x.toFixed(1) + '" y="' + y.toFixed(1) + '" font-family="IBM Plex Mono" font-size="' + size + '" text-anchor="' + (anchor || 'middle') + '" fill="' + color + '">' + t + '</text>';
+    return '<text x="' + x.toFixed(1) + '" y="' + y.toFixed(1) + '" font-family="IBM Plex Sans, sans-serif" font-size="' + size + '" text-anchor="' + (anchor || 'middle') + '" fill="' + color + '">' + t + '</text>';
+  }
+  function txtUp(x, y, t, color) {
+    return '<g transform="rotate(-90 ' + x.toFixed(1) + ' ' + y.toFixed(1) + ')">' + txt(x, y, t, color, 12) + '</g>';
+  }
+  // Architect's dimension line: the measured span with a 45° tick at both ends.
+  function dimLine(x0, y0, x1, y1, color) {
+    function tick(x, y) { return 'M' + (x - 4).toFixed(1) + ' ' + (y + 4).toFixed(1) + 'l8 -8'; }
+    return '<path d="M' + x0.toFixed(1) + ' ' + y0.toFixed(1) + 'L' + x1.toFixed(1) + ' ' + y1.toFixed(1) + tick(x0, y0) + tick(x1, y1) + '" fill="none" stroke="' + color + '" stroke-width="1"/>';
   }
   function handle(x, y, edgeName) {
-    return '<rect class="handle" data-edge="' + edgeName + '" x="' + (x - 5).toFixed(1) + '" y="' + (y - 5).toFixed(1) + '" width="10" height="10" rx="2" fill="#fff" stroke="#24406b" stroke-width="1.5"/>';
+    return '<rect class="handle" data-edge="' + edgeName + '" x="' + (x - 5).toFixed(1) + '" y="' + (y - 5).toFixed(1) + '" width="10" height="10" rx="2" stroke-width="1.5"/>';
   }
 
   // Dragging setback edges (2D) or rotating the massing (3D) — event delegation.
@@ -1264,14 +1340,21 @@
   }
 
   // ---- Draft submission sheet ----
-  genSheetBtn.addEventListener('click', function () {
-    var vals = readInputs();
+  genSheetBtn.addEventListener('click', function () { buildSheet(true); });
+  // The sheet is always current: rebuilt on arrival and as its details are typed.
+  var sheetTimer = null;
+  function refreshSheet() { clearTimeout(sheetTimer); sheetTimer = setTimeout(function () { buildSheet(false); }, 150); }
+  [metaProject, metaSheet, metaBy].forEach(function (el) { el.addEventListener('input', refreshSheet); });
+  var sheetRun = 0;
+  function buildSheet(manual) {
+    var vals = readInputs(), run = ++sheetRun;
     if (!vals.plot_area_sqm || !vals.footprint_sqm) {
-      sheetStatus.textContent = 'Enter at least plot area and footprint above first.';
+      sheetWrap.innerHTML = '<div class="sheet-empty">Add the plot area and footprint in Compliance to build the sheet</div>'; printSheetBtn.hidden = true;
+      sheetStatus.textContent = '';
       sheetStatus.className = 'status err';
       return;
     }
-    sheetStatus.textContent = 'Assembling sheet…';
+    if (manual) sheetStatus.textContent = 'Refreshing…';
     sheetStatus.className = 'status';
     // Pull a fresh compliance result so the sheet matches the current inputs.
     fetch('/api/comply', {
@@ -1281,20 +1364,21 @@
     })
       .then(function (r) { return r.json(); })
       .then(function (compliance) {
+        if (run !== sheetRun) return; // a newer edit is already on its way
         var html = buildSheetHTML(vals, compliance);
         sheetWrap.innerHTML = html;
         ensurePrintRegion(html);
         printSheetBtn.hidden = false;
-        sheetStatus.textContent = 'Draft sheet ready.';
+        sheetStatus.textContent = '';
         markStep(3, true);
         scheduleSave();
-        toast('Draft sheet ready — Print / Save as PDF', 'ok');
+        if (manual) toast('Sheet refreshed', 'ok');
       })
       .catch(function (err) {
         sheetStatus.textContent = 'Could not build sheet: ' + err.message;
         sheetStatus.className = 'status err';
       });
-  });
+  }
 
   printSheetBtn.addEventListener('click', function () {
     document.body.classList.add('printing-sheet');
@@ -1328,6 +1412,15 @@
     region.innerHTML = html;
   }
 
+  // FSI, coverage and height are ceilings; setbacks and parking are minimums.
+  function openItemText(c) {
+    var name = escapeHtml(c.parameter), has = escapeHtml(String(c.proposed)), rule = escapeHtml(String(c.permissible));
+    if (/^room/i.test(c.parameter)) return name + ': ' + has + ' of ' + rule;
+    return /^(fsi|ground coverage|height)/i.test(c.parameter)
+      ? name + ' is over the limit: ' + has + ' proposed, ' + rule + ' allowed'
+      : name + ' is short: ' + has + ' provided, ' + rule + ' required';
+  }
+
   function buildSheetHTML(v, compliance) {
     var plot = parseFloat(v.plot_area_sqm);
     var footprint = parseFloat(v.footprint_sqm);
@@ -1344,10 +1437,10 @@
     var typology = lastExtraction && lastExtraction.typology_guess ? escapeHtml(lastExtraction.typology_guess) : '—';
 
     var areaRows =
-      areaRow('Plot area', fmt(plot) + ' sq.m') +
-      areaRow('Building footprint', fmt(footprint) + ' sq.m') +
+      areaRow('Plot area', fmt(plot) + ' m²') +
+      areaRow('Building footprint', fmt(footprint) + ' m²') +
       areaRow('Floors', floors + (v.floors ? '' : ' (assumed)')) +
-      areaRow('Total built-up (implied)', fmt(builtUp) + ' sq.m') +
+      areaRow('Total built-up (implied)', fmt(builtUp) + ' m²') +
       areaRow('FSI / FAR achieved', fsi.toFixed(2)) +
       areaRow('Ground coverage', coverage.toFixed(1) + ' %') +
       areaRow('Dwelling units', isFinite(units) ? units : '—') +
@@ -1356,7 +1449,7 @@
     var checks = compliance.checks || [];
     var compRows = checks.map(function (c) {
       var cls = c.status === 'pass' ? 'f-pass' : c.status === 'fail' ? 'f-fail' : 'f-na';
-      var label = c.status === 'pass' ? '✓ Pass' : c.status === 'fail' ? '✗ Review' : '— Data';
+      var label = c.status === 'pass' ? 'Pass' : c.status === 'fail' ? 'Review' : 'Needs data';
       var proposed = c.proposed != null ? c.proposed : '—';
       return '<tr class="' + cls + '"><td>' + escapeHtml(c.parameter) + '</td><td class="num">' +
         escapeHtml(String(c.permissible == null ? '—' : c.permissible)) + '</td><td class="num">' +
@@ -1366,14 +1459,14 @@
     var open = checks.filter(function (c) { return c.status === 'fail' || c.status === 'insufficient_data'; });
     var openItems;
     if (!open.length) {
-      openItems = '<li class="none"><span class="m">✓</span><span>No open items — all checked parameters pass against the (placeholder) bylaws.</span></li>';
+      openItems = '<li class="none"><span>No open items. Every checked parameter passes the reference bylaws.</span></li>';
     } else {
       openItems = open.map(function (c, i) {
         var na = c.status === 'insufficient_data';
         var msg = na
-          ? escapeHtml(c.parameter) + ' — ' + escapeHtml(c.reason || 'needs data')
-          : escapeHtml(c.parameter) + ' shortfall vs. permissible ' + escapeHtml(String(c.permissible)) + ' (proposed ' + escapeHtml(String(c.proposed)) + ')';
-        return '<li class="' + (na ? 'na' : '') + '"><span class="m">' + (na ? '·' : pad(i + 1)) + '</span><span>' + msg + '</span></li>';
+          ? escapeHtml(c.parameter) + ': ' + escapeHtml(c.reason || 'needs data')
+          : openItemText(c);
+        return '<li class="' + (na ? 'na' : '') + '"><span class="m">' + pad(i + 1) + '</span><span>' + msg + '</span></li>';
       }).join('');
     }
 
@@ -1389,8 +1482,8 @@
             '<div>' +
               '<h4>Key plan (schematic)</h4>' +
               '<div class="keyplan-box">' + keyPlanSVG(v) + '</div>' +
-              '<div class="keyplan-cap">Indicative massing — not to scale</div>' +
-              '<h4 style="margin-top:16px;">Open items for review</h4>' +
+              '<div class="keyplan-cap">Indicative, not to scale</div>' +
+              '<h4 class="open-title">Open items for review</h4>' +
               '<ul class="open-items">' + openItems + '</ul>' +
             '</div>' +
             '<div>' +
@@ -1402,12 +1495,12 @@
             '</div>' +
           '</div>' +
           '<div class="sheet-views">' +
-            '<div class="view-box"><h4>Schematic elevation</h4>' + elevationSVG(v) + '<div class="keyplan-cap">Indicative massing — not to scale</div></div>' +
-            '<div class="view-box"><h4>Schematic section</h4>' + sectionSVG(v) + '<div class="keyplan-cap">Indicative massing — not to scale</div></div>' +
+            '<div class="view-box"><h4>Schematic elevation</h4>' + elevationSVG(v) + '<div class="keyplan-cap">Indicative, not to scale</div></div>' +
+            '<div class="view-box"><h4>Schematic section</h4>' + sectionSVG(v) + '<div class="keyplan-cap">Indicative, not to scale</div></div>' +
           '</div>' +
           '<div class="sheet-foot">' +
             '<span>Bylaw source: ' + escapeHtml(compliance.authority || 'placeholder') + '</span>' +
-            '<span>Auto-drafted from extracted + confirmed data · verify before any statutory use</span>' +
+            '<span>Drafted automatically from the confirmed data. Verify before any statutory use.</span>' +
           '</div>' +
         '</div>' +
       '</div>'
@@ -1422,17 +1515,24 @@
     var ratio = plot && footprint ? Math.sqrt(Math.min(footprint / plot, 1)) : 0.6;
     var bw = plotW * ratio, bh = plotH * ratio;
     var bx = pad + (plotW - bw) / 2, by = pad + (plotH - bh) / 2;
+    var px = pad, py = pad;
+    // With a dimensioned plot, keep its real proportions and place the building by its setbacks.
+    var PW = numEl(inputs.plotw), PD = numEl(inputs.plotd);
+    if (PW && PD) {
+      var k = Math.min(plotW / PW, plotH / PD), sd = numEl(inputs.side) || 0, fr = numEl(inputs.front) || 0, re = numEl(inputs.rear) || 0;
+      plotW = PW * k; plotH = PD * k; px = (W - plotW) / 2; py = (H - plotH) / 2;
+      bw = Math.max(2, (PW - 2 * sd) * k); bh = Math.max(2, (PD - fr - re) * k); bx = px + sd * k; by = py + re * k;
+    }
     var setTxt = [];
-    if (v.setback_front_m) setTxt.push('F ' + v.setback_front_m);
-    if (v.setback_rear_m) setTxt.push('R ' + v.setback_rear_m);
-    if (v.setback_side_m) setTxt.push('S ' + v.setback_side_m);
+    if (v.setback_front_m) setTxt.push('front ' + v.setback_front_m);
+    if (v.setback_rear_m) setTxt.push('rear ' + v.setback_rear_m);
+    if (v.setback_side_m) setTxt.push('side ' + v.setback_side_m);
     return (
       '<svg width="' + W + '" height="' + H + '" viewBox="0 0 ' + W + ' ' + H + '" xmlns="http://www.w3.org/2000/svg">' +
-        '<rect x="' + pad + '" y="' + pad + '" width="' + plotW + '" height="' + plotH + '" fill="none" stroke="#b9c6d8" stroke-dasharray="5 3"/>' +
+        '<rect x="' + px.toFixed(1) + '" y="' + py.toFixed(1) + '" width="' + plotW.toFixed(1) + '" height="' + plotH.toFixed(1) + '" fill="none" stroke="#b9c6d8" stroke-dasharray="5 3"/>' +
         '<rect x="' + bx.toFixed(1) + '" y="' + by.toFixed(1) + '" width="' + bw.toFixed(1) + '" height="' + bh.toFixed(1) + '" fill="#eef0f4" stroke="#1d1e1b" stroke-width="1.5"/>' +
-        '<text x="' + (W / 2) + '" y="' + (H / 2) + '" font-family="IBM Plex Mono" font-size="9" text-anchor="middle" fill="#5e5f57">building</text>' +
-        '<text x="' + (pad + 2) + '" y="' + (H - 4) + '" font-family="IBM Plex Mono" font-size="8" fill="#8b8c82">plot boundary</text>' +
-        (setTxt.length ? '<text x="' + (W - 4) + '" y="' + (H - 4) + '" font-family="IBM Plex Mono" font-size="8" text-anchor="end" fill="#8b8c82">setbacks ' + setTxt.join(' / ') + '</text>' : '') +
+        txt(W / 2, H / 2 + 4, 'Building', '#1d1e1b', 11) +
+        (setTxt.length ? txt(W / 2, H - 2, 'Setbacks in m: ' + escapeHtml(setTxt.join(', ')), '#55564f', 11) : '') +
       '</svg>'
     );
   }
@@ -1463,13 +1563,13 @@
       }
     }
     return (
-      '<svg width="' + W + '" height="' + H + '" viewBox="0 0 ' + W + ' ' + H + '" xmlns="http://www.w3.org/2000/svg">' +
+      '<svg width="' + W + '" height="' + (H - top + 12).toFixed(1) + '" viewBox="0 ' + (top - 12).toFixed(1) + ' ' + W + ' ' + (H - top + 12).toFixed(1) + '" xmlns="http://www.w3.org/2000/svg">' +
         '<line x1="8" y1="' + ground + '" x2="' + (W - 8) + '" y2="' + ground + '" stroke="#1d1e1b" stroke-width="1.5"/>' +
         '<rect x="' + bx + '" y="' + top.toFixed(1) + '" width="' + bw + '" height="' + bh.toFixed(1) + '" fill="#eef0f4" stroke="#1d1e1b" stroke-width="1.5"/>' +
         lines + wins +
         '<line x1="' + (bx - 12) + '" y1="' + top.toFixed(1) + '" x2="' + (bx - 12) + '" y2="' + ground + '" stroke="#8b8c82" stroke-width="1"/>' +
-        '<text x="' + (bx - 16) + '" y="' + (top + bh / 2).toFixed(1) + '" font-family="IBM Plex Mono" font-size="8" text-anchor="end" fill="#5e5f57" transform="rotate(-90 ' + (bx - 16) + ' ' + (top + bh / 2).toFixed(1) + ')">' + heightM + ' m</text>' +
-        '<text x="' + (W / 2) + '" y="' + (ground + 16) + '" font-family="IBM Plex Mono" font-size="8" text-anchor="middle" fill="#8b8c82">G + ' + (floors - 1) + '  ·  ' + floors + ' levels</text>' +
+        '<text x="' + (bx - 16) + '" y="' + (top + bh / 2).toFixed(1) + '" font-family="IBM Plex Sans, sans-serif" font-size="11" text-anchor="middle" fill="#55564f" transform="rotate(-90 ' + (bx - 16) + ' ' + (top + bh / 2).toFixed(1) + ')">' + heightM + ' m</text>' +
+        '<text x="' + (W / 2) + '" y="' + (ground + 16) + '" font-family="IBM Plex Sans, sans-serif" font-size="11" text-anchor="middle" fill="#55564f">G+' + (floors - 1) + ', ' + floors + ' levels</text>' +
       '</svg>'
     );
   }
@@ -1490,11 +1590,11 @@
     // foundation hatch
     var found = '<rect x="' + bx + '" y="' + ground + '" width="' + bw + '" height="10" fill="none" stroke="#8b8c82" stroke-width="0.8" stroke-dasharray="3 2"/>';
     return (
-      '<svg width="' + W + '" height="' + H + '" viewBox="0 0 ' + W + ' ' + H + '" xmlns="http://www.w3.org/2000/svg">' +
+      '<svg width="' + W + '" height="' + (H - top + 12).toFixed(1) + '" viewBox="0 ' + (top - 12).toFixed(1) + ' ' + W + ' ' + (H - top + 12).toFixed(1) + '" xmlns="http://www.w3.org/2000/svg">' +
         '<line x1="8" y1="' + ground + '" x2="' + (W - 8) + '" y2="' + ground + '" stroke="#1d1e1b" stroke-width="1.5"/>' +
         '<rect x="' + bx + '" y="' + top.toFixed(1) + '" width="' + bw + '" height="' + bh.toFixed(1) + '" fill="#f5f5f1" stroke="#1d1e1b" stroke-width="1.5"/>' +
         slabs + found +
-        '<text x="' + (W / 2) + '" y="' + (ground + 16) + '" font-family="IBM Plex Mono" font-size="8" text-anchor="middle" fill="#8b8c82">' + floors + ' floor plates</text>' +
+        '<text x="' + (W / 2) + '" y="' + (ground + 26) + '" font-family="IBM Plex Sans, sans-serif" font-size="11" text-anchor="middle" fill="#55564f">' + floors + ' floor plates</text>' +
       '</svg>'
     );
   }
@@ -1564,18 +1664,18 @@
   function statusBadge(c) {
     if (!c || c.total == null) return { cls: 'none', txt: 'Not checked' };
     if (c.fails > 0) return { cls: 'fail', txt: c.fails + ' to review' };
-    if (c.needs > 0) return { cls: 'none', txt: c.needs + ' need data' };
+    if (c.needs > 0) return { cls: 'needs', txt: c.needs + ' need data' };
     return { cls: 'pass', txt: 'All clear' };
   }
   function thumbSVG(p) {
     var floors = Math.max(1, Math.round(p.floors || 1));
     var W = 260, H = 120, pad = 16, pw = W - pad * 2, ph = H - pad * 2;
     var bw = pw * 0.6, bh = ph * 0.74, bx = (W - bw) / 2, by = H - pad - bh, lines = '';
-    for (var i = 1; i < floors; i++) { var y = (by + bh - bh * i / floors).toFixed(1); lines += '<line x1="' + bx + '" y1="' + y + '" x2="' + (bx + bw) + '" y2="' + y + '" stroke="#b9c6d8" stroke-width="1"/>'; }
+    for (var i = 1; i < floors; i++) { var y = (by + bh - bh * i / floors).toFixed(1); lines += '<line x1="' + bx + '" y1="' + y + '" x2="' + (bx + bw) + '" y2="' + y + '" stroke="var(--line-strong)" stroke-width="1"/>'; }
     return '<svg viewBox="0 0 ' + W + ' ' + H + '" preserveAspectRatio="xMidYMid slice" xmlns="http://www.w3.org/2000/svg">' +
-      '<rect x="0" y="0" width="' + W + '" height="' + H + '" fill="#ecebe3"/>' +
-      '<rect x="' + pad + '" y="' + pad + '" width="' + pw + '" height="' + ph + '" fill="none" stroke="#c7cdbb" stroke-dasharray="4 3"/>' +
-      '<rect x="' + bx.toFixed(1) + '" y="' + by.toFixed(1) + '" width="' + bw.toFixed(1) + '" height="' + bh.toFixed(1) + '" fill="#dfe3ea" stroke="#1d1e1b" stroke-width="1.3"/>' +
+      '<rect x="0" y="0" width="' + W + '" height="' + H + '" fill="var(--paper-deep)"/>' +
+      '<rect x="' + pad + '" y="' + pad + '" width="' + pw + '" height="' + ph + '" fill="none" stroke="var(--line-strong)" stroke-dasharray="4 3"/>' +
+      '<rect x="' + bx.toFixed(1) + '" y="' + by.toFixed(1) + '" width="' + bw.toFixed(1) + '" height="' + bh.toFixed(1) + '" fill="var(--field)" stroke="var(--ink-soft)" stroke-width="1.5"/>' +
       lines + '</svg>';
   }
   function cardHTML(p) {
@@ -1584,11 +1684,12 @@
     if (p.plot_area_sqm) meta.push(round1(p.plot_area_sqm) + ' m² plot');
     if (p.floors) meta.push('G+' + Math.max(0, Math.round(p.floors) - 1));
     if (p.rooms) meta.push(p.rooms + ' rooms');
-    var date = p.updatedAt ? new Date(p.updatedAt).toLocaleDateString() : '';
+    var date = p.updatedAt ? new Date(p.updatedAt).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : '';
     return '<div class="project-card" data-id="' + p.id + '">' +
-      '<div class="pc-thumb" data-open="' + p.id + '">' + thumbSVG(p) + '<span class="pc-badge ' + b.cls + '">' + escapeHtml(b.txt) + '</span></div>' +
+      '<div class="pc-thumb" data-open="' + p.id + '">' + thumbSVG(p) + '</div>' +
       '<div class="pc-body" data-open="' + p.id + '"><div class="pc-name">' + escapeHtml(p.name || 'Untitled project') + '</div>' +
-      '<div class="pc-meta">' + (meta.join(' · ') || 'No data yet') + '<br>' + escapeHtml(date) + '</div></div>' +
+      '<div class="pc-meta">' + (meta.join(', ') || 'No data yet') + '</div>' +
+      '<div class="pc-foot"><span class="st-dot ' + b.cls + '">' + escapeHtml(b.txt) + '</span><span>' + escapeHtml(date) + '</span></div></div>' +
       '<div class="pc-actions"><button data-open="' + p.id + '">Open</button><button data-dup="' + p.id + '">Duplicate</button><button data-exp="' + p.id + '">Export</button><button class="danger" data-del="' + p.id + '">Delete</button></div>' +
       '</div>';
   }
@@ -1608,12 +1709,12 @@
   }
   function duplicateProject(id) {
     api('GET', '/api/projects/' + id).then(function (p) {
-      return api('POST', '/api/projects', { name: (p.name || 'Project') + ' copy', extraction: p.extraction, inputs: p.inputs, meta: p.meta, compliance: p.compliance, image: p.image });
+      return api('POST', '/api/projects', { name: (p.name || 'Project') + ' copy', extraction: p.extraction, inputs: p.inputs, meta: p.meta, compliance: p.compliance, image: p.image, blueprint: p.blueprint });
     }).then(function () { toast('Project duplicated', 'ok'); loadProjects(); });
   }
   function deleteProject(id) {
     var p = allProjectCards.filter(function (x) { return x.id === id; })[0];
-    if (!window.confirm('Delete “' + (p ? p.name : 'this project') + '”? This removes its file.')) return;
+    if (!window.confirm('Delete “' + (p ? p.name : 'this project') + '”? This cannot be undone.')) return;
     api('DELETE', '/api/projects/' + id).then(function () { toast('Project deleted', 'ok'); loadProjects(); });
   }
   function exportProject(id) {
@@ -1637,12 +1738,15 @@
       inputs: captureInputs(),
       meta: { project: metaProject.value, sheet: metaSheet.value, by: metaBy.value },
       compliance: lastComplianceSummary,
-      image: uploadedImage || null
+      image: uploadedImage || null,
+      blueprint: window.BlueprintEditor.capture()
     };
   }
   function resetEditor() {
-    lastExtraction = null; massingBlocks = null; lastComplianceSummary = null;
+    window.BlueprintEditor.load(null);
+    sheetRun++; lastExtraction = null; massingBlocks = null; lastComplianceSummary = null;
     resultsSection.hidden = true; roomsTable.innerHTML = ''; infoCards.innerHTML = ''; confidenceNote.textContent = '';
+    lastChecks = []; complianceTable.innerHTML = ''; renderRoomChecks([]); renderVerdict(); renderFieldHints();
     rawOutput.textContent = ''; rawOutput.hidden = true; rawOutput.style.display = 'none';
     Object.keys(inputs).forEach(function (k) { inputs[k].value = ''; });
     complianceTable.innerHTML = ''; if (roomChecksEl) roomChecksEl.innerHTML = '';
@@ -1659,6 +1763,7 @@
     metaProject.value = (p.meta && p.meta.project) || p.name || '';
     if (p.meta) { metaSheet.value = p.meta.sheet || ''; metaBy.value = p.meta.by || ''; }
     if (p.image) { uploadedImage = p.image; preview.src = p.image; preview.style.display = 'block'; uploadBox.classList.add('has-file'); }
+    window.BlueprintEditor.load(p.image, p.blueprint);
     if (p.extraction) { rawOutput.textContent = JSON.stringify(p.extraction, null, 2); renderExtraction(p.extraction); }
     applyInputs(p.inputs);
     lastComplianceSummary = p.compliance || null;
@@ -1668,9 +1773,10 @@
   }
 
   // ---- autosave ----
+  document.addEventListener('blueprint-change', scheduleSave);
   function scheduleSave() {
     if (!currentProject || restoring) return;
-    if (currentProject._guest) { saveState.textContent = 'Demo mode — sign in to save'; saveState.classList.remove('saved'); return; }
+    if (currentProject._guest) { saveState.textContent = 'Demo, sign in to save'; saveState.classList.remove('saved'); return; }
     saveState.textContent = 'Saving…'; saveState.classList.remove('saved');
     clearTimeout(saveTimer);
     saveTimer = setTimeout(doSave, 700);
@@ -1735,6 +1841,9 @@
   var userNameEl = document.getElementById('user-name');
   var signoutBtn = document.getElementById('signout-btn');
   var authMode = 'login';
+  userChip.addEventListener('click', function (e) { if (e.target.closest('.menu-list button')) userChip.open = false; });
+  document.addEventListener('click', function (e) { if (userChip.open && !userChip.contains(e.target)) userChip.open = false; });
+  document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && userChip.open) { userChip.open = false; userChip.querySelector('summary').focus(); } });
 
   function showAuth() { window.__guestMode = false; authView.hidden = false; userChip.hidden = true; }
   function setUser(u) { userNameEl.textContent = u.name || u.email; userChip.hidden = false; }
@@ -1744,16 +1853,16 @@
   function startDemo() {
     window.__guestMode = true;
     authView.hidden = true;
-    setUser({ name: 'Guest · demo' });
-    currentProject = { id: 'guest', name: 'Demo · G+1 Row House', _guest: true };
+    setUser({ name: 'Guest' });
+    currentProject = { id: 'guest', name: 'Demo G+1 row house', _guest: true };
     resetEditor();
-    editorName.textContent = 'Demo · G+1 Row House';
-    metaProject.value = 'Demo · G+1 Row House';
+    editorName.textContent = 'Demo G+1 row house';
+    metaProject.value = 'Demo G+1 row house';
     showEditor(); goToStep(1, { silent: true });
     document.getElementById('sample-btn').click();
-    saveState.textContent = 'Demo mode — sign in to save';
+    saveState.textContent = 'Demo, sign in to save';
     saveState.classList.remove('saved');
-    toast('Exploring the demo — sign in anytime to save your work', 'ok');
+    toast('Demo opened with a sample row house', 'ok');
   }
   var demoBtn = document.getElementById('demo-btn');
   if (demoBtn) demoBtn.addEventListener('click', startDemo);
@@ -1763,7 +1872,7 @@
     authMode = mode;
     var login = mode === 'login';
     authTitle.textContent = login ? 'Sign in' : 'Create your account';
-    authSub.textContent = login ? 'Access your compliance projects.' : 'Start saving compliance projects to your account.';
+    authSub.textContent = login ? 'Check floor plans against UDCPR and keep each project' : 'Save each project to your account';
     nameField.hidden = login;
     authSubmit.textContent = submitLabel();
     authSwitchText.textContent = login ? 'New to DFI?' : 'Already have an account?';
@@ -1797,7 +1906,7 @@
         authSubmit.disabled = false; authSubmit.textContent = submitLabel();
         if (!res.ok) { authError.textContent = res.d.error || 'Something went wrong.'; authError.hidden = false; return; }
         setUser(res.d.user); authView.hidden = true; authForm.reset(); setAuthMode('login');
-        toast('Welcome' + (res.d.user.name ? ', ' + res.d.user.name : '') + ' 👋', 'ok');
+        toast('Signed in as ' + (res.d.user.name || res.d.user.email), 'ok');
         showProjects();
       })
       .catch(function () { authSubmit.disabled = false; authSubmit.textContent = submitLabel(); authError.textContent = 'Network error — is the server running?'; authError.hidden = false; });
@@ -1891,7 +2000,7 @@
       var info = s.info ? escapeHtml(s.info.name + ' v' + (s.info.version || '')) : '';
       var tools = (s.tools || []).map(function (t) {
         return '<div class="mcp-tool" data-server="' + s.id + '" data-tool="' + escapeHtml(t.name) + '">' +
-          '<div class="mcp-tool-head"><span class="mt-name">' + escapeHtml(t.name) + '</span><button type="button" class="mt-run">Run &#9656;</button></div>' +
+          '<div class="mcp-tool-head"><span class="mt-name">' + escapeHtml(t.name) + '</span><button type="button" class="mt-run">Run</button></div>' +
           (t.description ? '<div class="mcp-tool-desc">' + escapeHtml(t.description) + '</div>' : '') +
           '<div class="mt-panel" hidden><textarea class="mt-args" spellcheck="false">{}</textarea><button type="button" class="btn small mt-exec">Run tool</button><pre class="mt-result" hidden></pre></div>' +
           '</div>';
